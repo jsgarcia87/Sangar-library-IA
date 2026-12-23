@@ -132,7 +132,7 @@ kbd { font: 600 12px/1 var(--text); padding: 4px 7px; border: 1px solid currentC
 .form__head { display: flex; align-items: center; justify-content: space-between; margin-right: -10px; }
 .form h2 { font: 400 28px/1 var(--display); letter-spacing: -.02em; }
 .form label:not(.ghost) { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
-.form input:not([type="file"]), .form textarea, .workshop input:not([type="radio"]) { width: 100%; padding: 11px 14px; font-size: 16px; font-weight: 400; line-height: 1.5; background: rgba(255, 248, 236, .07); border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
+.form input:not([type="file"], [type="checkbox"]), .form textarea, .workshop input:not([type="radio"]) { width: 100%; padding: 11px 14px; font-size: 16px; font-weight: 400; line-height: 1.5; background: rgba(255, 248, 236, .07); border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
 .form input:focus-visible, .form textarea:focus-visible { outline-offset: 0; border-radius: 10px; }
 .form ::placeholder { color: rgba(255, 248, 236, .5); }
 .form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
@@ -146,6 +146,7 @@ kbd { font: 600 12px/1 var(--text); padding: 4px 7px; border: 1px solid currentC
 .form__foot--split { align-items: center; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; }
 .form__links { display: flex; flex-wrap: wrap; gap: 0 20px; }
 .form small { font-weight: 400; color: var(--ivory-dim); }
+.form label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .check input { width: 20px; height: 20px; accent-color: var(--coral); flex: none; }
 .sheet--account { width: min(440px, calc(100vw - 32px)); }
 
 /* ---------- taller de la isla ---------- */
@@ -162,6 +163,8 @@ kbd { font: 600 12px/1 var(--text); padding: 4px 7px; border: 1px solid currentC
 .pick:has(:checked) { background: var(--ivory); color: var(--night); border-color: var(--ivory); }
 .pick:has(:focus-visible) { outline: 2px solid var(--coral); outline-offset: 3px; }
 .workshop .form__error { margin: 0; }
+.share { display: grid; gap: 12px; margin-top: 8px; justify-items: start; } .share p { margin: 0; } .share label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; width: 100%; }
+.share a { font-weight: 600; overflow-wrap: anywhere; } .share .detail__actions { margin-top: 0; }
 .workshop__bye { display: grid; gap: 12px; margin-top: 16px; justify-items: start; }
 
 /* ---------- entrada ---------- */

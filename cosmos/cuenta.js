@@ -22,7 +22,16 @@ export async function whoami() {
   return Promise.race([api('yo').then((d) => ('usuario' in d ? d : null)).catch(() => null), slow]);
 }
 
-const toRow = (r) => ({ nid: r.id, client: r.client, title: r.title, note: r.note, group: r.group, url: r.url, ref: r.ref, at: r.at, file: r.image ? { key: r.image, file: r.image } : null });
+const toRow = (r) => ({ nid: r.id, client: r.client, title: r.title, note: r.note, group: r.group, url: r.url, ref: r.ref, at: r.at, hidden: r.hidden, file: r.image ? { key: r.image, file: r.image } : null });
+/** La isla de otra persona, para mirarla: { isla, recursos } o null si no existe, no es pública o aquí no hay cuentas. */
+export async function visit(address) {
+  if (!base) return null;
+  const d = await api(`visita&isla=${encodeURIComponent(address)}`).catch(() => null); if (!Array.isArray(d?.recursos)) return null;
+  return { isla: d.isla, recursos: d.recursos.map((r) => ({ ...r, image: r.image && imageUrl(r.image) })) };
+}
+const imageUrl = (id) => `${base}?r=imagen&id=${encodeURIComponent(id)}`;
+export async function download(url) { const r = await fetch(url); if (!r.ok) throw new Error('imagen'); return readBlob(await r.blob()); }
+
 const pickFields = (idea, fields) => Object.fromEntries(fields.map((f) => [f, idea[f]]));
 const readBlob = (b) => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(b); });
 
@@ -31,8 +40,8 @@ export const account = {
   explain: (e) => e?.message || 'El servidor no responde ahora mismo.',
   linkOf: null,
   async pull() { const d = await api('recursos'); if (!Array.isArray(d.recursos)) throw new Error('El servidor ha contestado algo raro.'); return d.recursos.map(toRow); },
-  async create(x) { const d = await api('recurso', { client: x.id, at: x.at, ...pickFields(x, ['title', 'note', 'group', 'url', 'ref', ...(x.image ? ['image'] : [])]) }); return { nid: d.id, lost: d.imagenPerdida }; },
+  async create(x) { const d = await api('recurso', { client: x.id, at: x.at, ...pickFields(x, ['title', 'note', 'group', 'url', 'ref', 'hidden', ...(x.image ? ['image'] : [])]) }); return { nid: d.id, lost: d.imagenPerdida }; },
   async update(x, fields) { const d = await api('recurso', { id: x.nid, ...pickFields(x, fields) }); return { lost: d.imagenPerdida }; },
   async remove(nid) { await api('recurso-borrar', { id: nid }); },
-  async image(id) { const r = await fetch(`${base}?r=imagen&id=${id}`); if (!r.ok) throw new Error('imagen'); return readBlob(await r.blob()); }
+  image: (id) => download(imageUrl(id))
 };

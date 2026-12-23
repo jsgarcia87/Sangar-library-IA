@@ -94,7 +94,7 @@ export async function connect() {
 
   async function properties(idea, fields) {
     const p = {}; let lost = false, img;
-    for (const f of fields) {
+    for (const f of fields.filter((k) => COLUMN[k])) {
       if (f === 'image') {
         if (!idea.image) { p[COLUMN.image] = null; img = ''; continue; }
         try {

@@ -21,7 +21,15 @@ function campos(array $d)
         if ($k === 'title' && $c[$col] === '') throw new Fallo(422, 'titulo', 'Falta el título.');
         if ($k === 'url' && $c[$col] !== '' && !preg_match('#^https?://#i', $c[$col])) $c[$col] = '';
     }
+    if (array_key_exists('hidden', $d)) $c['oculto'] = $d['hidden'] === true ? 1 : 0;
     return $c;
+}
+
+/** Un recurso como lo espera la página. Los ajenos van sin los datos que solo sirven a su dueño. */
+function recurso($r, $propio)
+{
+    $x = ['id' => $r['id'], 'title' => $r['titulo'], 'note' => $r['nota'], 'group' => $r['grupo'], 'url' => $r['enlace'], 'ref' => $r['recurso'], 'image' => $r['imagen_id'] ?: '', 'at' => (int) $r['creado']];
+    return $propio ? $x + ['client' => $r['cliente'], 'hidden' => (bool) $r['oculto']] : $x;
 }
 
 function guardar_isla($uid, array $d)
@@ -89,7 +97,7 @@ $rutas = [
         if (password_needs_rehash($u['clave'], PASSWORD_DEFAULT)) q('UPDATE cosmos_usuarios SET clave = ? WHERE id = ?', [password_hash($c, PASSWORD_DEFAULT), $u['id']]);
         q('DELETE FROM cosmos_intentos WHERE llave = ?', [llave('entrar', ip() . '|' . $email)]);
         cerrar_sesion(); abrir_sesion((int) $u['id']);
-        $i = q('SELECT nombre, forma, cielo FROM cosmos_islas WHERE usuario_id = ?', [$u['id']])->fetch();
+        $i = q('SELECT nombre, forma, cielo, publica, direccion FROM cosmos_islas WHERE usuario_id = ?', [$u['id']])->fetch();
         return ['usuario' => ficha($i + ['id' => $u['id'], 'email' => $email])];
     },
 
@@ -112,6 +120,25 @@ $rutas = [
 
     'isla' => function () { $d = entrada(); $u = exigir_usuario(); return ['isla' => guardar_isla($u['id'], $d)]; },
 
+    /** Abre o cierra la isla a las visitas. Al cerrarla conserva su dirección por si vuelve. */
+    'publicar' => function () {
+        $d = entrada(); $u = exigir_usuario(); $si = ($d['publica'] ?? null) === true; $dir = $si ? texto('direccion', 60) : (string) $u['direccion'];
+        if ($si && !preg_match('/^(?=.{3,40}$)[a-z0-9]+(-[a-z0-9]+)*$/D', $dir)) throw new Fallo(422, 'direccion', 'La dirección lleva de 3 a 40 letras sin acentos, números o guiones.');
+        try { q('UPDATE cosmos_islas SET publica = ?, direccion = ? WHERE usuario_id = ?', [$si ? 1 : 0, $dir === '' ? null : $dir, $u['id']]); }
+        catch (PDOException $e) { if ($e->getCode() === '23000') throw new Fallo(409, 'ocupada', 'Esa dirección ya la usa otra isla. Prueba con otra.'); throw $e; }
+        return ['isla' => ['publica' => $si, 'direccion' => $dir]];
+    },
+
+    /** Lo que ve cualquiera, con o sin cuenta: isla pública y sin los recursos «Solo para mí». */
+    'visita' => function () {
+        $dir = $_GET['isla'] ?? '';
+        $i = q('SELECT usuario_id, nombre, forma, cielo FROM cosmos_islas WHERE direccion = ? AND publica = 1', [is_string($dir) && preg_match('/^[a-z0-9-]{3,40}$/D', $dir) ? $dir : ''])->fetch();
+        if (!$i) throw new Fallo(404, 'no-existe', 'Esa isla no existe o ya no es pública.');
+        $f = q('SELECT id, titulo, nota, grupo, enlace, recurso, imagen_id, creado FROM cosmos_recursos WHERE usuario_id = ? AND oculto = 0 ORDER BY creado, id', [$i['usuario_id']])->fetchAll();
+        $u = usuario();
+        return ['isla' => ['nombre' => $i['nombre'], 'forma' => $i['forma'], 'cielo' => $i['cielo'], 'mia' => $u && (int) $u['id'] === (int) $i['usuario_id']], 'recursos' => array_map(function ($r) { return recurso($r, false); }, $f)];
+    },
+
     'borrar-cuenta' => function () {
         $c = entrada()['clave'] ?? ''; $u = exigir_usuario(); freno('borrar', $u['id'], 8, 15);
         if (!is_string($c) || !password_verify($c, $u['clave'])) throw new Fallo(403, 'credenciales', 'La contraseña no es correcta.');
@@ -122,9 +149,9 @@ $rutas = [
 
     'recursos' => function () {
         $u = exigir_usuario();
-        $f = q('SELECT id, cliente, titulo, nota, grupo, enlace, recurso, imagen_id, creado FROM cosmos_recursos WHERE usuario_id = ? ORDER BY creado, id', [$u['id']])->fetchAll();
+        $f = q('SELECT id, cliente, titulo, nota, grupo, enlace, recurso, imagen_id, creado, oculto FROM cosmos_recursos WHERE usuario_id = ? ORDER BY creado, id', [$u['id']])->fetchAll();
         return ['recursos' => array_map(function ($r) {
-            return ['id' => $r['id'], 'client' => $r['cliente'], 'title' => $r['titulo'], 'note' => $r['nota'], 'group' => $r['grupo'], 'url' => $r['enlace'], 'ref' => $r['recurso'], 'image' => $r['imagen_id'] ?: '', 'at' => (int) $r['creado']];
+            return recurso($r, true);
         }, $f)];
     },
 
@@ -170,8 +197,9 @@ $rutas = [
     },
 
     'imagen' => function () {
-        $u = exigir_usuario(); $id = $_GET['id'] ?? '';
-        $i = q('SELECT tipo, datos FROM cosmos_imagenes WHERE id = ? AND usuario_id = ?', [is_string($id) ? $id : '', $u['id']])->fetch();
+        $u = usuario(); $id = $_GET['id'] ?? '';
+        // La tuya, o la de un recurso a la vista en una isla pública.
+        $i = q('SELECT m.tipo, m.datos FROM cosmos_imagenes m WHERE m.id = ? AND (m.usuario_id = ? OR EXISTS (SELECT 1 FROM cosmos_recursos r JOIN cosmos_islas s ON s.usuario_id = r.usuario_id WHERE r.usuario_id = m.usuario_id AND r.imagen_id = m.id AND r.oculto = 0 AND s.publica = 1))', [is_string($id) ? $id : '', $u ? $u['id'] : 0])->fetch();
         if (!$i) throw new Fallo(404, 'no-existe', 'Esa imagen no está.');
         header('Content-Type: ' . $i['tipo']); header("Content-Security-Policy: default-src 'none'"); echo $i['datos'];
         return null;

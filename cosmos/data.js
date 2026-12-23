@@ -107,7 +107,7 @@ export const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replac
 /* ---------- ideas propias ---------- */
 
 /** Lo que se compara para saber si una idea ha cambiado. */
-const OWN = ['title', 'note', 'group', 'url', 'ref', 'image'];
+const PLAIN = ['title', 'note', 'group', 'url', 'ref', 'hidden'], OWN = [...PLAIN, 'image'];
 
 /**
  * Con Notion conectado cada idea lleva `nid` (su página), `dirty` (campos sin subir) e `img`
@@ -159,10 +159,10 @@ export const ideas = {
       const clean = sane({ ...r, id: r.client || `n${r.nid}` });
       let old = byNid.get(r.nid);
       // Un alta que se quedó sin respuesta puede haber llegado: es la misma idea, no otra.
-      if (!old) { const k = loose.findIndex((x) => (r.client ? x.id === r.client : x.tried && ['title', 'note', 'group', 'url', 'ref'].every((f) => x[f] === clean[f]))); if (k >= 0) { old = loose.splice(k, 1)[0]; old = { ...old, dirty: OWN.filter((f) => (f === 'image' ? old.image && !r.file : old[f] !== clean[f])), img: old.image && r.file ? r.file.key : '' }; } }
+      if (!old) { const k = loose.findIndex((x) => (r.client ? x.id === r.client : x.tried && PLAIN.every((f) => x[f] === clean[f]))); if (k >= 0) { old = loose.splice(k, 1)[0]; old = { ...old, dirty: OWN.filter((f) => (f === 'image' ? old.image && !r.file : old[f] !== clean[f])), img: old.image && r.file ? r.file.key : '' }; } }
       if (!old) { next.push({ ...clean, nid: r.nid, img: '', image: '', file: r.file }); continue; }
       const x = { ...old, nid: r.nid, tried: false, at: r.at || old.at, file: r.file };
-      for (const f of ['title', 'note', 'group', 'url', 'ref']) if (!old.dirty.includes(f)) x[f] = clean[f];
+      for (const f of PLAIN) if (!old.dirty.includes(f)) x[f] = clean[f];
       if (!old.dirty.includes('image')) {
         const key = r.file?.key || '';
         if (old.img === '*') { if (key) x.img = key; else x.dirty = [...x.dirty, 'image']; } // recién subida: ahora se sabe cuál es
@@ -186,7 +186,7 @@ function sane(x) {
   return {
     id: str(x.id, 60).replace(/[^\w-]/g, '') || newId(), title: str(x.title, 140), note: str(x.note, 20000), group: str(x.group, 60).trim() || 'Sin ordenar',
     url: safeUrl(x.url), image: /^data:image\/(jpeg|png|webp);base64,/.test(x.image || '') ? x.image : '', ref: str(x.ref, 120), at: Number(x.at) || Date.now(),
-    nid: /^[0-9a-f]{32}$/.test(x.nid || '') ? x.nid : '', img: str(x.img, 60), dirty: Array.isArray(x.dirty) ? OWN.filter((f) => x.dirty.includes(f)) : [], tried: x.tried === true
+    nid: /^[0-9a-f]{32}$/.test(x.nid || '') ? x.nid : '', img: str(x.img, 60), dirty: Array.isArray(x.dirty) ? OWN.filter((f) => x.dirty.includes(f)) : [], tried: x.tried === true, hidden: x.hidden === true
   };
 }
 export const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -199,5 +199,13 @@ export function ideaItems(find) {
   return ideas.list.map((x) => {
     const ref = x.ref ? find(x.ref) : null;
     return { uid: `ideas:${x.id}`, id: x.id, island: 'ideas', title: x.title, group: x.group, desc: x.note, image: x.image, url: x.url, ref, cell: x.image ? null : ref?.cell, own: x, fields: [] };
+  });
+}
+
+/** Lo de otra persona: se mira y se copia, no se edita. */
+export function guestItems(list, find) {
+  return list.map((x) => {
+    const ref = x.ref ? find(x.ref) : null;
+    return { uid: `ideas:${x.id}`, id: x.id, island: 'ideas', title: x.title, group: x.group || 'Sin ordenar', desc: x.note, image: x.image, url: safeUrl(x.url), ref, cell: x.image ? null : ref?.cell, guest: x, fields: [] };
   });
 }

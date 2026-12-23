@@ -169,7 +169,9 @@ Necesita PHP 7.4 o superior con PDO MySQL y, a ser posible, GD. Sin esto el Cosm
 4. Abre `cosmos.html`, pulsa *Entrar* → *Crear mi isla* y confirma el correo.
 
 - `registro` decide quién puede darse de alta: `invitacion` (por defecto, pide el código), `abierto` o `cerrado`. No lo pongas en `abierto` sin tener antes una política de privacidad.
-- Cada isla es privada y admite 500 recursos. De las contraseñas y las sesiones solo se guarda el hash.
+- Si ya habías importado `schema.sql` antes de las islas públicas, importa también `api/schema-2.sql`, una sola vez, y después sube los archivos nuevos.
+- Cada isla nace privada. En *Mi isla* → *Compartir* se hace pública con su propia dirección, `cosmos.html?isla=tu-direccion`: la ve cualquiera que la tenga, sin cuenta y sin poder tocar nada. Los recursos marcados «Solo para mí» no se envían a las visitas.
+- Cada isla admite 500 recursos. De las contraseñas y las sesiones solo se guarda el hash.
 - Para probar en local: `php -S localhost:3000` en vez de `server.py`, con `url` en `http://localhost:3000` y `correo_archivo` apuntando a un archivo fuera de la web para leer ahí los correos.
 
 ### Directamente en el navegador

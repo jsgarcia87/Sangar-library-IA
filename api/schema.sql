@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS cosmos_islas (
   nombre VARCHAR(40) NOT NULL,
   forma VARCHAR(20) NOT NULL DEFAULT 'observatorio',
   cielo VARCHAR(20) NOT NULL DEFAULT 'noche',
+  publica TINYINT(1) NOT NULL DEFAULT 0,
+  direccion VARCHAR(40) CHARACTER SET ascii NULL,
+  UNIQUE KEY direccion (direccion),
   FOREIGN KEY (usuario_id) REFERENCES cosmos_usuarios (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -37,6 +40,7 @@ CREATE TABLE IF NOT EXISTS cosmos_recursos (
   recurso VARCHAR(120) NOT NULL DEFAULT '',
   imagen_id CHAR(32) CHARACTER SET ascii NULL,
   creado BIGINT UNSIGNED NOT NULL,
+  oculto TINYINT(1) NOT NULL DEFAULT 0,
   UNIQUE KEY alta (usuario_id, cliente),
   FOREIGN KEY (usuario_id) REFERENCES cosmos_usuarios (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

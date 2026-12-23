@@ -5,13 +5,14 @@
 import { $, el, icon, toast } from './dom.js';
 import { SHAPES, SKIES, skyOf } from './islands.js';
 import { api } from './cuenta.js';
+import { slug } from './data.js';
 
 const X = 'M6 6l12 12M18 6 6 18';
 let on, signup = 'cerrado', user = null, draft = null, back = null;
 
 export function setupAccount(who, handlers) {
   on = handlers; signup = who.registro; user = who.usuario;
-  $('open-account').hidden = false; $('open-account').onclick = () => (user ? openWorkshop() : openDoor('entrar')); face();
+  $('open-account').hidden = false; $('open-account').onclick = () => (!user ? openDoor('entrar') : on.touring() ? location.assign(location.pathname + '#ideas') : openWorkshop()); face();
 }
 export function setUser(u) { user = u; face(); }
 function face() { const t = user ? 'Mi isla' : 'Entrar'; $('open-account').querySelector('span').textContent = t; $('open-account').setAttribute('aria-label', t); }
@@ -81,7 +82,7 @@ export function openWorkshop() {
   const form = el('form', { class: 'workshop__form', noValidate: true, onsubmit: async (e) => {
     e.preventDefault(); draft.nombre = form.elements.nombre.value.trim(); if (!draft.nombre) { fail('Ponle un nombre a tu isla.'); form.elements.nombre.focus(); return; }
     save.disabled = true; error.hidden = true;
-    try { const { isla } = await api('isla', draft); user = { ...user, isla }; draft = null; on.dress(isla); closeWorkshop(); toast('Isla guardada'); } catch (x) { if (x.code === 'sesion') { closeWorkshop(); openDoor('entrar', { email: user.email, note: x.message }); } else fail(x.message); } finally { save.disabled = false; }
+    try { const { isla } = await api('isla', draft); user = { ...user, isla: { ...user.isla, ...isla } }; draft = null; on.dress(isla); closeWorkshop(); toast('Isla guardada'); } catch (x) { if (x.code === 'sesion') { closeWorkshop(); openDoor('entrar', { email: user.email, note: x.message }); } else fail(x.message); } finally { save.disabled = false; }
   } },
   el('label', { class: 'workshop__name' }, 'Nombre', el('input', { name: 'nombre', type: 'text', maxLength: 40, value: draft.nombre, autocomplete: 'off' })),
   el('fieldset', {}, el('legend', {}, 'Arquitectura'), choices('forma', SHAPES)),
@@ -101,9 +102,38 @@ export function openWorkshop() {
   p.replaceChildren(
     el('div', { class: 'detail__nav' }, el('span', {}, 'Los cambios se ven al momento'), el('button', { type: 'button', class: 'icon', 'aria-label': 'Cerrar', onclick: closeWorkshop }, icon(X))),
     el('h2', {}, 'Mi isla'), form,
+    el('section', { class: 'field' }, el('h3', {}, 'Compartir'), share()),
     el('section', { class: 'field' }, el('h3', {}, 'Cuenta'), el('p', {}, user.email), el('div', { class: 'detail__actions' }, leave, el('button', { type: 'button', class: 'ghost', onclick: () => { bye.hidden = !bye.hidden; if (!bye.hidden) bye.elements.clave.focus(); } }, 'Borrar cuenta')), bye));
   p.hidden = false; p.scrollTop = 0; on.panel(); p.focus({ preventScroll: true });
 }
+const linkTo = (d) => `${location.origin}${location.pathname}?isla=${d}`;
+const many = (n) => (n === 1 ? '1 recurso' : `${n} recursos`);
+
+/** Abrir la isla a visitas. Se dice qué se va a ver antes de publicar, no después. */
+function share(editing = false) {
+  const box = el('div', { class: 'share' }), { publica, direccion } = user.isla, { seen, hidden } = on.count();
+  const again = (e) => { const s = share(e); box.replaceWith(s); s.querySelector('input, a, button')?.focus(); };
+  const error = el('p', { class: 'form__error', role: 'alert', hidden: true });
+  const send = async (body, done, button) => {
+    button.disabled = true; error.hidden = true;
+    try { const { isla } = await api('publicar', body); user = { ...user, isla: { ...user.isla, ...isla } }; on.shared(isla); toast(done); again(false); } catch (x) { error.textContent = x.message; error.hidden = false; button.disabled = false; }
+  };
+  const what = `${seen ? `${seen === 1 ? 'Se verá' : 'Se verán'} ${many(seen)}, con sus notas, enlaces e imágenes.` : 'Aún no hay recursos a la vista.'} ${hidden ? `${hidden === 1 ? 'Queda fuera 1, marcado' : `Quedan fuera ${hidden}, marcados`} «Solo para mí».` : 'Los que marques «Solo para mí» quedan fuera.'}`;
+  if (publica && !editing) {
+    const off = el('button', { type: 'button', class: 'ghost', onclick: () => send({ publica: false }, 'Tu isla vuelve a ser privada', off) }, 'Dejar de compartir');
+    box.append(el('p', {}, `Tu isla es pública. ${what}`), el('a', { href: linkTo(direccion), target: '_blank', rel: 'noopener' }, linkTo(direccion).replace(/^https?:\/\//, '')), error,
+      el('div', { class: 'detail__actions' }, el('button', { type: 'button', class: 'solid', onclick: () => on.copy(linkTo(direccion)) }, 'Copiar enlace'), el('button', { type: 'button', class: 'ghost', onclick: () => again(true) }, 'Cambiar dirección'), off));
+  } else if (editing) {
+    const go = el('button', { type: 'submit', class: 'solid' }, publica ? 'Guardar dirección' : 'Publicar isla');
+    const form = el('form', { class: 'share', noValidate: true, onsubmit: (e) => { e.preventDefault(); const i = form.elements.direccion; i.value = i.value.trim() ? slug(i.value) : ''; send({ publica: true, direccion: i.value }, publica ? 'Dirección cambiada' : 'Isla publicada', go); } },
+      el('p', {}, publica ? 'El enlace de ahora dejará de funcionar.' : `La podrá ver cualquiera que tenga la dirección, sin cuenta. ${what}`),
+      el('label', {}, 'Dirección', el('input', { name: 'direccion', type: 'text', maxLength: 60, autocomplete: 'off', spellcheck: false, autocapitalize: 'none', value: direccion || slug(user.isla.nombre).slice(0, 40).replace(/-$/, '') })), error,
+      el('div', { class: 'detail__actions' }, go, el('button', { type: 'button', class: 'ghost', onclick: () => again(false) }, 'Cancelar')));
+    box.append(form);
+  } else box.append(el('p', {}, 'Ahora solo la ves tú.'), el('button', { type: 'button', class: 'ghost', onclick: () => again(true) }, 'Hacerla pública'));
+  return box;
+}
+
 /** Cerrar sin guardar devuelve la isla a como estaba. */
 export function closeWorkshop() {
   const p = $('workshop'); if (p.hidden) return; p.hidden = true; p.replaceChildren(); on.panel();

@@ -140,7 +140,7 @@ function usuario()
 {
     $t = $_COOKIE[GALLETA] ?? '';
     if (!is_string($t) || !preg_match('/^[0-9a-f]{64}$/', $t)) return null;
-    return q('SELECT u.id, u.email, u.clave, i.nombre, i.forma, i.cielo FROM cosmos_sesiones s JOIN cosmos_usuarios u ON u.id = s.usuario_id JOIN cosmos_islas i ON i.usuario_id = u.id WHERE s.hash = ? AND s.caduca > ?', [hash('sha256', $t), ahora()])->fetch() ?: null;
+    return q('SELECT u.id, u.email, u.clave, i.nombre, i.forma, i.cielo, i.publica, i.direccion FROM cosmos_sesiones s JOIN cosmos_usuarios u ON u.id = s.usuario_id JOIN cosmos_islas i ON i.usuario_id = u.id WHERE s.hash = ? AND s.caduca > ?', [hash('sha256', $t), ahora()])->fetch() ?: null;
 }
 
 function exigir_usuario()
@@ -153,7 +153,7 @@ function exigir_usuario()
 function ficha($u)
 {
     // `llave` identifica la cuenta en el navegador sin enseñar el número interno.
-    return $u ? ['llave' => substr(hash('sha256', 'cosmos|' . $u['id'] . '|' . $u['email']), 0, 16), 'email' => $u['email'], 'isla' => ['nombre' => $u['nombre'], 'forma' => $u['forma'], 'cielo' => $u['cielo']]] : null;
+    return $u ? ['llave' => substr(hash('sha256', 'cosmos|' . $u['id'] . '|' . $u['email']), 0, 16), 'email' => $u['email'], 'isla' => ['nombre' => $u['nombre'], 'forma' => $u['forma'], 'cielo' => $u['cielo'], 'publica' => (bool) $u['publica'], 'direccion' => (string) $u['direccion']]] : null;
 }
 
 /* ---------- correo ---------- */
