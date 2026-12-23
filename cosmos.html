@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2a2158">
+  <title>Sangar Cosmos — La biblioteca en 3D</title>
+  <link rel="icon" type="image/svg+xml" href="public/assets/logos/sangar-s-negro.svg">
+  <link rel="stylesheet" href="cosmos.css">
+</head>
+<body>
+  <canvas id="world" aria-hidden="true"></canvas>
+
+  <div id="hud" class="hud">
+    <header class="bar">
+      <a class="mark" href="index.html" title="Volver a la biblioteca"><img src="public/assets/logos/sangar-s-blanco.svg" alt="Volver a la biblioteca" width="30" height="30"></a>
+      <nav id="crumbs" class="crumbs" aria-label="Dónde estás"></nav>
+      <div class="bar__actions">
+        <button type="button" class="ghost" id="open-search" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Buscar</span><kbd>/</kbd></button>
+        <button type="button" class="solid" id="open-idea" aria-label="Nueva idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Nueva idea</span></button>
+      </div>
+    </header>
+
+    <main id="labels" class="labels" aria-label="Islas de la biblioteca"></main>
+    <section id="place" class="place" aria-live="polite" hidden></section>
+    <p id="hint" class="hint"></p>
+  </div>
+
+  <aside id="detail" class="detail" aria-label="Recurso" tabindex="-1" hidden></aside>
+  <div id="tip" class="tip" role="presentation" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="search" class="sheet sheet--search" aria-label="Buscar en la biblioteca">
+    <div class="search__field">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+      <input id="search-input" type="text" autocomplete="off" spellcheck="false" aria-label="Buscar" aria-controls="search-list">
+      <button type="button" id="search-scope" class="chip" hidden></button>
+      <button type="button" class="icon" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+    <ul id="search-list" class="results"></ul>
+  </dialog>
+
+  <dialog id="idea" class="sheet" aria-labelledby="idea-heading">
+    <form id="idea-form" class="form" method="dialog" novalidate>
+      <div class="form__head"><h2 id="idea-heading">Nueva idea</h2><button type="button" class="icon" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <p id="idea-ref" class="form__ref" hidden></p>
+      <label>Título<input name="title" type="text" maxlength="140" required autocomplete="off"></label>
+      <p class="form__error" id="idea-error" role="alert" hidden></p>
+      <label>Nota<textarea name="note" rows="5"></textarea></label>
+      <div class="form__row">
+        <label>Grupo<input name="group" type="text" maxlength="60" list="idea-groups" placeholder="Sin ordenar" autocomplete="off"></label>
+        <label>Enlace<input name="url" type="text" inputmode="url" placeholder="https://" autocomplete="off"></label>
+      </div>
+      <datalist id="idea-groups"></datalist>
+      <div class="form__image">
+        <label class="ghost">Elegir imagen<input id="idea-file" type="file" accept="image/*"></label>
+        <span id="idea-image-note">También puedes pegarla aquí.</span>
+        <img id="idea-preview" alt="Imagen de la idea" hidden>
+        <button type="button" class="link" id="idea-image-clear" hidden>Quitar imagen</button>
+      </div>
+      <div class="form__foot"><button type="submit" class="solid">Guardar idea</button></div>
+    </form>
+  </dialog>
+
+  <input id="backup-file" type="file" accept="application/json,.json" hidden>
+
+  <div id="veil" class="veil"><div><h1>Sangar Cosmos</h1><p id="veil-text">Levantando las islas…</p></div></div>
+  <noscript><p class="noscript">El Cosmos necesita JavaScript. <a href="index.html">Ir a la biblioteca</a></p></noscript>
+  <script>if (location.protocol === 'file:') document.getElementById('veil-text').innerHTML = 'El Cosmos necesita el servidor local. Ejecuta <code>python3 server.py</code> y abre <code>localhost:3000/cosmos.html</code>.';</script>
+  <script type="module" src="cosmos/main.js"></script>
+</body>
+</html>

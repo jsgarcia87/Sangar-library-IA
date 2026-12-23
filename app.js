@@ -1869,6 +1869,7 @@ function registerCommandPaletteItems() {
   if (!window.SangarShell || typeof window.SangarShell.registerSearchItems !== 'function') return;
 
   const items = [
+    { id: 'view-cosmos', scope: 'views', title: 'Cosmos 3D', subtitle: 'Toda la biblioteca y tus ideas en un archipiélago flotante', icon: 'sparkles', badge: '3D', action: () => { window.location.href = 'cosmos.html'; } },
     { id: 'view-generator', scope: 'views', title: 'Generador de Vídeo IA', subtitle: 'Runway Gen-3, Kling, Luma, Sora y Meta-Prompts', icon: 'clapperboard', badge: 'Módulo', action: () => switchTab('generator') },
     { id: 'view-heroframes', scope: 'views', title: 'Hero Frames (Midjourney & Flux)', subtitle: 'Fotogramas maestros para Image-to-Video', icon: 'gem', badge: 'Módulo', action: () => switchTab('heroframes') },
     { id: 'view-expressions', scope: 'views', title: 'Expresiones After Effects', subtitle: 'Scripts de rebote, wiggle y bucles', icon: 'wand-sparkles', badge: 'Módulo', action: () => switchTab('expressions') },

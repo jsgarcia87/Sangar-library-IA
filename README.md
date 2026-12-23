@@ -10,6 +10,7 @@
 | :--- | :--- | :--- |
 | **Sangar AI Studio** | [`index.html`](./index.html) | Generador de prompts para Runway Gen-3 Alpha, Kling AI 1.5, Luma Dream Machine, OpenAI Sora / MiniMax Hailuo, Midjourney v6.1 / Flux, Higgsfield AI, Remotion 3D, Claude Artifacts (Canvas 30fps), expresiones de After Effects, 5 storyboards técnicos, **Generador de Prompts UX/UI (Framework de 8 Capas)**, glosario ampliado y biblioteca con 32 prompts curados. |
 | **Galería de Referencias UI** | [`components.html`](./components.html) | Galería dual con selector de suites: **Sangar Studio Core** (15 componentes interactivos en vivo con código en HTML/CSS y React + prompts de agente) y **Sangar Motion Vault** (880 animaciones interactivas descargadas en local con preview en vídeo al pasar el cursor y prompts para agentes de código). |
+| **Cosmos 3D** | [`cosmos.html`](./cosmos.html) | Toda la biblioteca como un archipiélago flotante: una isla por colección, un barco por categoría y una lámina por recurso. Incluye **Mis ideas**, para guardar ideas propias y agruparlas. |
 
 ---
 
@@ -150,7 +151,12 @@ npm start
 npm run serve
 ```
 - **Sangar AI Library:** [http://localhost:3000/index.html](http://localhost:3000/index.html)
+- **Sangar Cosmos:** [http://localhost:3000/cosmos.html](http://localhost:3000/cosmos.html) (necesita el servidor; no funciona abriendo el archivo directamente)
 - **Sangar UI Components:** [http://localhost:3000/components.html](http://localhost:3000/components.html)
+
+### Cosmos 3D: ideas y láminas
+- Las ideas se guardan **solo en el navegador donde las escribes**. En la isla *Mis ideas*, usa *Descargar copia* y *Cargar copia* para pasarlas a otro equipo.
+- Si cambian los componentes del Vault o sus carátulas, regenera las láminas: `python3 scripts/build_cosmos_atlas.py` (necesita Pillow).
 
 ### Directamente en el navegador
 También puedes abrir `index.html` o `components.html` directamente desde el explorador de archivos: `app.js`, `components.js` y `shell.js` incluyen datos e iconos de respaldo para funcionar de forma autónoma sin servidor ni conexión a internet.
@@ -163,6 +169,14 @@ También puedes abrir `index.html` o `components.html` directamente desde el exp
 Sangar-library-IA/
 ├── index.html                   # Suite de IA: Generador Vídeo, Hero Frames, Prompts UX/UI, Expresiones, Storyboards y Biblioteca
 ├── components.html              # Galería de Referencias UI y Prompts para Agentes de Código
+├── cosmos.html / cosmos.css     # Cosmos 3D: página e interfaz
+├── cosmos/                      # Código del mundo 3D (módulos ES, sin compilación)
+│   ├── data.js                  # Lee data/*.json y guarda las ideas (localStorage: sangar_cosmos_ideas)
+│   ├── islands.js               # Las ocho islas: posición, cielo, colores y arquitectura
+│   ├── kit.js                   # Material de tres tonos y piezas (arcos, escaleras, barcos…)
+│   ├── sheets.js                # Láminas de los recursos
+│   ├── world.js                 # Escena, cámara y punteros
+│   └── main.js                  # Rutas, paneles, búsqueda e ideas
 ├── shell.js                     # Controlador compartido del App Shell (tema, sidebar, ⌘K, popover, toasts, iconos)
 ├── app.js                       # Lógica del generador de prompts (vídeo, hero frames y UX/UI), módulos de estudio y favoritos
 ├── components.js                # Motor interactivo de demos UI (spotlight, tilt, scramble, magnetic, island, canvas)

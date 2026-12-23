@@ -1,0 +1,294 @@
+/**
+ * Cosmos — une el contenido, el mundo y la interfaz.
+ * La dirección manda: #isla, #isla/grupo y #isla/grupo/recurso.
+ */
+import { World } from './world.js';
+import { WORLD } from './islands.js';
+import { paintThumb } from './sheets.js';
+import { ISLANDS, loadLibrary, groupsOf, ideas, ideaItems, newId, safeUrl, slug, fold } from './data.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (v == null || v === false) continue; if (k === 'class') n.className = v; else if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k in n && k !== 'list') n[k] = v; else n.setAttribute(k, v); }
+  n.append(...kids.flat().filter((k) => k != null && k !== false)); return n;
+};
+const icon = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s; };
+const plural = (n, [one, many]) => `${n} ${n === 1 ? one : many}`;
+const META = Object.fromEntries(ISLANDS.map((i) => [i.id, i]));
+const ALL = 'todo';
+/** La vista previa publicada va sin las otras páginas del repo, los vídeos ni las descargas. */
+const PREVIEW = 'preview' in document.documentElement.dataset;
+/** Hasta aquí caben todas las láminas a la vez; por encima, se elige barco. */
+const ALL_LIMIT = 45;
+
+let world, lib = {}, groups = {}, byUid = new Map();
+let at = { island: null, group: null, item: null }, shown = [];
+
+/* ---------- contenido ---------- */
+
+function refreshIdeas() {
+  lib.ideas = ideaItems((uid) => byUid.get(uid));
+  for (const k of [...byUid.keys()]) if (k.startsWith('ideas:')) byUid.delete(k);
+  lib.ideas.forEach((i) => byUid.set(i.uid, i));
+  groups.ideas = groupsOf(lib.ideas);
+  world.setBoats('ideas', groups.ideas); world.setRoses(lib.ideas.length); drawLabels();
+}
+
+/* ---------- ruta ---------- */
+
+const pathOf = (island, group, item) => `#${[island, group, item].filter(Boolean).map(encodeURIComponent).join('/')}`;
+const pathOfItem = (it) => pathOf(it.island, groups[it.island].length > 1 ? slug(it.group) : ALL, it.id);
+const go = (hash) => { if (location.hash === hash || (hash === '#' && !location.hash)) route(); else location.hash = hash; };
+
+function route() {
+  let parts = []; try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { /* dirección rota: al mapa */ }
+  let [island, group, id] = parts; if (!META[island]) island = null;
+  const gs = island ? groups[island] : [];
+  let g = gs.find((x) => x.slug === group); const total = island ? lib[island].length : 0;
+  let item = id && island ? byUid.get(`${island}:${id}`) : null;
+  if (item && !g && total > ALL_LIMIT) g = gs.find((x) => x.name === item.group);
+  const list = !island ? [] : g ? g.items : total <= ALL_LIMIT ? lib[island] : [];
+  if (item && !list.includes(item)) item = null;
+  const next = { island, group: g?.slug || null, item: item?.uid || null };
+  const moved = next.island !== at.island || next.group !== at.group || list !== shown;
+  at = next; shown = list;
+  if (moved) { drawPlace(g); drawCrumbs(g); }
+  drawDetail(item); // antes que la cámara: el panel cambia el encuadre
+  if (moved) world.focus(island, list, { group: at.group });
+  world.select(item ? list.indexOf(item) : -1);
+  document.body.dataset.ink = island ? WORLD[island].ink : 'light';
+  $('labels').inert = !!island; tip(null);
+  $('hint').textContent = island ? '' : 'Arrastra para girar. Toca una isla para entrar.'; $('hint').classList.toggle('is-off', !!island);
+  document.title = `${item ? `${item.title} · ` : ''}${island ? `${META[island].name} — ` : ''}Sangar Cosmos`;
+}
+
+const up = () => { if (at.item) go(pathOf(at.island, at.group || (groups[at.island].length > 1 ? null : ALL))); else if (at.group) go(pathOf(at.island)); else if (at.island) go('#'); };
+
+/* ---------- mapa y pie ---------- */
+
+const labels = {};
+function drawLabels() {
+  for (const m of ISLANDS) {
+    const n = lib[m.id]?.length || 0;
+    if (!labels[m.id]) { labels[m.id] = el('button', { type: 'button', class: 'label', onclick: () => go(pathOf(m.id)), onpointerenter: () => hot(m.id), onpointerleave: () => hot(null) }); $('labels').append(labels[m.id]); }
+    labels[m.id].replaceChildren(el('b', {}, m.name), el('small', {}, n ? plural(n, m.unit) : 'Empieza aquí')); labels[m.id].half = 0;
+  }
+}
+const hot = (id) => { for (const k in labels) labels[k].classList.toggle('is-hot', k === id); };
+
+function drawCrumbs(g) {
+  const c = $('crumbs'); if (!at.island) { c.replaceChildren(el('span', {}, 'Cosmos')); return; }
+  const m = META[at.island];
+  c.replaceChildren(el('button', { type: 'button', onclick: () => go('#') }, 'Cosmos'), el('i', {}, '/'),
+    ...(g ? [el('button', { type: 'button', onclick: () => go(pathOf(m.id)) }, m.name), el('i', {}, '/'), el('span', { 'aria-current': 'page' }, g.name)] : [el('span', {}, m.name)]));
+}
+
+function drawPlace(g) {
+  const p = $('place'); p.hidden = !at.island; if (!at.island) return;
+  const m = META[at.island], gs = groups[m.id], total = lib[m.id].length, empty = m.id === 'ideas' && !total;
+  const scroll = p.dataset.island === m.id ? p.querySelector('.chips')?.scrollLeft : 0;
+  if (p.dataset.island !== m.id) { p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; }
+  p.dataset.island = m.id;
+  const links = [];
+  if (total) links.push(el('button', { type: 'button', class: 'link', onclick: () => openSearch(true) }, 'Ver como lista'));
+  if (m.home && !PREVIEW) links.push(el('a', { class: 'link', href: m.home[0] }, m.home[1]));
+  if (m.id === 'ideas') { if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
+  const chip = (label, n, on, hash) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: () => go(hash) }, label, el('span', {}, String(n)));
+  p.replaceChildren(...[
+    el('div', { class: 'place__top' }, el('div', {}, el('h1', {}, g ? g.name : m.name), el('p', { class: 'place__line' }, empty ? 'Aún está vacío. Escribe la primera idea, o guarda aquí cualquier recurso de las otras islas.' : g ? plural(g.items.length, m.unit) : `${plural(total, m.unit)}. ${m.line}`)), el('div', { class: 'place__links' }, links)),
+    gs.length > 1 && el('div', { class: 'chips', role: 'group', 'aria-label': 'Grupos' }, total <= ALL_LIMIT && chip('Todo', total, !g, pathOf(m.id)), gs.map((x) => chip(x.name, x.items.length, x === g, pathOf(m.id, x.slug))))
+  ].filter(Boolean));
+  const row = p.querySelector('.chips'); if (row) { row.scrollLeft = scroll || 0; const on = row.querySelector('[aria-pressed="true"]'); if (on) { const a = on.offsetLeft - row.offsetLeft; if (a < row.scrollLeft || a + on.offsetWidth > row.scrollLeft + row.clientWidth - 40) row.scrollLeft = a - 40; } row.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) row.scrollLeft += e.deltaY; }, { passive: true }); }
+}
+
+/* ---------- recurso ---------- */
+
+const narrow = matchMedia('(max-width: 820px)');
+function placePanel() {
+  const d = $('detail'), on = !d.hidden; document.body.classList.toggle('has-detail', on);
+  world.setPanel(on && !narrow.matches ? d.offsetWidth / 2 : 0, on && narrow.matches ? d.offsetHeight * 0.12 : 0);
+}
+
+let lastFocus = null;
+function drawDetail(it) {
+  const d = $('detail'), was = d.hidden;
+  if (!it) { if (!was) { d.hidden = true; d.replaceChildren(); placePanel(); if (lastFocus?.isConnected) lastFocus.focus(); } return; }
+  if (was) lastFocus = document.activeElement;
+  const i = shown.indexOf(it), step = (k) => go(pathOfShown(shown[(i + k + shown.length) % shown.length]));
+  const src = it.ref || it, own = it.own;
+  const cv = el('canvas', { width: 800, height: 500 }), media = el('div', { class: 'media' }, cv); paintThumb(cv.getContext('2d'), it, 0, 0, 800, 500);
+  if (!PREVIEW && !it.image && src.poster) { const im = el('img', { alt: '', src: src.poster, onerror: () => im.remove() }); media.append(im); }
+  if (!PREVIEW && !it.image && src.video) { const v = el('video', { src: src.video, muted: true, loop: true, playsInline: true, autoplay: !matchMedia('(prefers-reduced-motion: reduce)').matches, controls: matchMedia('(prefers-reduced-motion: reduce)').matches, onloadeddata: () => v.classList.add('is-on'), onerror: () => v.remove() }); media.append(v); }
+
+  const actions = [];
+  const main = src.fields.find((f) => f.copy && f.copy !== 'Copiar');
+  if (main) actions.push(el('button', { type: 'button', class: 'solid', onclick: () => copy(main.value) }, main.copy));
+  if (src.demo && !PREVIEW) actions.push(el('a', { class: 'ghost', href: src.demo, target: '_blank', rel: 'noopener' }, 'Abrir demo'));
+  if (it.url) actions.push(el('a', { class: main ? 'ghost' : 'solid', href: it.url, target: '_blank', rel: 'noopener' }, own ? 'Abrir enlace' : 'Abrir web'));
+  if (src.link && !PREVIEW) actions.push(el('a', { class: 'ghost', href: src.link[0] }, src.link[1]));
+  if (own) {
+    const del = el('button', { type: 'button', class: 'ghost', onclick: () => { if (del.dataset.sure) removeIdea(it); else { del.dataset.sure = '1'; del.textContent = '¿Seguro? Borrar'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Borrar'; }, 3500); } } }, 'Borrar');
+    actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea(own) }, 'Editar'), del);
+    if (it.ref) actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => go(pathOfItem(it.ref)) }, `Ver en ${META[it.ref.island].name}`));
+  } else actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea({ title: it.title, ref: it.uid }) }, 'Guardar en mis ideas'));
+
+  const field = (f) => el('section', { class: 'field' }, el('div', { class: 'field__head' }, el('h3', {}, f.label), f.copy && el('button', { type: 'button', class: 'link', onclick: () => copy(f.value) }, 'Copiar')), f.copy ? el('pre', { tabIndex: 0 }, f.value) : el('p', {}, f.value));
+  const doc = src.doc && el('div', { class: 'doc' }, el('p', {}, 'Cargando la guía…'));
+  d.replaceChildren(...[
+    el('div', { class: 'detail__nav' },
+      el('button', { type: 'button', class: 'icon', 'aria-label': 'Anterior', onclick: () => step(-1), disabled: shown.length < 2 }, icon('m15 5-7 7 7 7')), el('button', { type: 'button', class: 'icon', 'aria-label': 'Siguiente', onclick: () => step(1), disabled: shown.length < 2 }, icon('m9 5 7 7-7 7')),
+      el('span', {}, `${i + 1} de ${shown.length}`), el('button', { type: 'button', class: 'icon', 'aria-label': 'Cerrar', onclick: up }, icon('M6 6l12 12M18 6 6 18'))),
+    media, el('h2', {}, it.title), it.sub && el('p', { class: 'detail__sub' }, it.sub), it.desc && el('p', { class: 'detail__desc' }, it.desc),
+    it.tags?.length && el('p', { class: 'detail__tags' }, it.tags.join(', ')), el('div', { class: 'detail__actions' }, actions), src.fields.map(field), doc
+  ].flat().filter(Boolean));
+  d.hidden = false; d.scrollTop = 0; placePanel(); if (was) d.focus({ preventScroll: true });
+  if (doc) fetch(src.doc).then((r) => { if (!r.ok) throw 0; return r.text(); }).then((t) => doc.replaceChildren(...markdown(t))).catch(() => doc.replaceChildren(el('p', {}, `No se ha podido leer ${src.doc}.`)));
+}
+const pathOfShown = (it) => pathOf(it.island, at.group || ALL, it.id);
+
+/** Markdown justo para las guías: títulos, listas, código y párrafos. */
+function markdown(src) {
+  const out = []; let list = null, pre = null, para = [];
+  const inline = (s) => s.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((p) => (p.startsWith('`') && p.length > 2 ? el('code', {}, p.slice(1, -1)) : p.startsWith('**') && p.length > 4 ? el('b', {}, p.slice(2, -2)) : p.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/(^|\s)\*([^*]+)\*/g, '$1$2')));
+  const flush = () => { if (para.length) out.push(el('p', {}, inline(para.join(' ')))); para = []; };
+  for (const line of src.split('\n')) {
+    if (line.startsWith('```')) { flush(); list = null; if (pre) { out.push(el('pre', { tabIndex: 0 }, pre.join('\n'))); pre = null; } else pre = []; continue; }
+    if (pre) { pre.push(line); continue; }
+    const h = line.match(/^(#{1,6})\s+(.*)/), li = line.match(/^\s*(?:[-*]|\d+\.)\s+(.*)/);
+    if (h) { flush(); list = null; if (h[1].length > 1) out.push(el(h[1].length === 2 ? 'h3' : 'h4', {}, inline(h[2]))); } else if (li) { flush(); if (!list) { list = el('ul'); out.push(list); } list.append(el('li', {}, inline(li[1]))); } else if (/^\s*---+\s*$/.test(line)) { flush(); list = null; } else if (!line.trim()) { flush(); list = null; } else if (/^\s*\|[\s:|-]+\|\s*$/.test(line)) { /* separador de tabla */ } else if (line.trim().startsWith('|')) { flush(); out.push(el('p', {}, inline(line.split('|').map((c) => c.trim()).filter(Boolean).join(' · ')))); } else { list = null; para.push(line.replace(/^>\s?/, '').trim()); }
+  }
+  flush(); return out;
+}
+
+/* ---------- avisos ---------- */
+
+let toastTimer;
+function toast(t) { const n = $('toast'); n.textContent = t; n.classList.add('is-on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => n.classList.remove('is-on'), 2600); }
+async function copy(v) {
+  try { await navigator.clipboard.writeText(v); toast('Copiado'); } catch {
+    const t = el('textarea', { value: v }); t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); toast(ok ? 'Copiado' : 'El navegador no deja copiar. Selecciona el texto a mano.');
+  }
+}
+function tip(title, sub, px) { const t = $('tip'); t.hidden = !title; if (!title) return; t.replaceChildren(title, sub ? el('small', {}, sub) : ''); moveTip(px); }
+function moveTip([x, y] = [0, 0]) { const t = $('tip'); if (t.hidden) return; t.style.transform = `translate(${Math.min(x + 16, innerWidth - t.offsetWidth - 12)}px, ${Math.min(y + 18, innerHeight - t.offsetHeight - 12)}px)`; }
+
+/* ---------- buscar y listar ---------- */
+
+let found = [], cursor = 0, scoped = null;
+function openSearch(scope) {
+  scoped = scope && at.island ? { island: at.island, group: at.group } : null;
+  $('search').showModal(); const i = $('search-input'); i.value = ''; i.focus(); search();
+}
+function search() {
+  const q = fold($('search-input').value).split(/\s+/).filter(Boolean), chip = $('search-scope');
+  const gName = scoped?.group && groups[scoped.island].find((g) => g.slug === scoped.group)?.name;
+  chip.hidden = !scoped; if (scoped) chip.replaceChildren(gName || META[scoped.island].name, icon('M7 7l10 10M17 7 7 17')); chip.setAttribute('aria-label', 'Buscar en todo el Cosmos');
+  $('search-input').placeholder = scoped ? 'Filtrar la lista' : 'Buscar en todo el Cosmos';
+  let pool = scoped ? lib[scoped.island] : [...byUid.values()]; if (gName) pool = pool.filter((x) => x.group === gName);
+  if (q.length) pool = pool.map((it) => { it.hay ||= [fold(it.title), fold([it.group, it.sub, META[it.island].name, ...(it.tags || [])].join(' ')), fold(it.desc)]; let s = 0; for (const w of q) { const k = it.hay[0].startsWith(w) ? 6 : it.hay[0].includes(w) ? 4 : it.hay[1].includes(w) ? 2 : it.hay[2].includes(w) ? 1 : 0; if (!k) return null; s += k; } return [s, it]; }).filter(Boolean).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
+  found = q.length || scoped ? pool : []; cursor = 0;
+  const list = $('search-list'); list.scrollTop = 0;
+  if (!found.length) { list.replaceChildren(el('li', {}, el('p', {}, q.length ? 'Nada con esas palabras. Prueba con menos, o busca en todo el Cosmos.' : `${byUid.size} recursos. Busca por nombre, categoría o descripción.`))); return; }
+  list.replaceChildren(...found.slice(0, 160).map((it, i) => { const cv = el('canvas', { width: 128, height: 80 }); return el('li', {}, el('button', { type: 'button', 'aria-current': String(i === 0), onclick: () => pick(it) }, cv, el('span', {}, el('b', {}, it.title), el('small', {}, `${scoped ? '' : `${META[it.island].name}, `}${it.group}`)))); }));
+  // las miniaturas se pintan cuando asoman
+  thumbs?.disconnect(); thumbs = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; thumbs.unobserve(e.target); const it = found[[...list.children].indexOf(e.target.closest('li'))]; if (it) paintThumb(e.target.getContext('2d'), it, 0, 0, 128, 80); }), { root: list, rootMargin: '120px' });
+  list.querySelectorAll('canvas').forEach((c) => thumbs.observe(c));
+}
+let thumbs;
+function pick(it) { $('search').close(); go(pathOfItem(it)); }
+
+/* ---------- ideas ---------- */
+
+let editing = null, image = '';
+function openIdea(from = {}) {
+  const f = $('idea-form').elements; editing = from; setImage(from.image || '');
+  $('idea-heading').textContent = from.id ? 'Editar idea' : from.ref ? 'Guardar en mis ideas' : 'Nueva idea';
+  f.title.value = from.title || ''; f.note.value = from.note || ''; f.url.value = from.url || ''; f.group.value = from.group || (at.island === 'ideas' && at.group && groups.ideas.find((g) => g.slug === at.group)?.name) || '';
+  const ref = from.ref && byUid.get(from.ref); $('idea-ref').hidden = !ref; if (ref) $('idea-ref').textContent = `Enlazada con «${ref.title}», de ${META[ref.island].name}.`;
+  $('idea-groups').replaceChildren(...groups.ideas.map((g) => el('option', { value: g.name }))); $('idea-error').hidden = true;
+  $('idea').showModal(); f.title.focus(); f.title.select();
+}
+function setImage(src) { image = src; $('idea-preview').hidden = $('idea-image-clear').hidden = !src; $('idea-image-note').hidden = !!src; if (src) $('idea-preview').src = src; else $('idea-preview').removeAttribute('src'); }
+async function readImage(file) {
+  if (!file?.type.startsWith('image/')) return;
+  try {
+    const b = await createImageBitmap(file), k = Math.min(1, 720 / b.width, 720 / b.height), c = el('canvas', { width: Math.round(b.width * k), height: Math.round(b.height * k) });
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height); setImage(c.toDataURL('image/jpeg', 0.78));
+  } catch { ideaError('No se ha podido leer esa imagen. Prueba con JPG, PNG o WebP.'); }
+}
+const ideaError = (t) => { $('idea-error').textContent = t; $('idea-error').hidden = false; };
+function saveIdea(e) {
+  e.preventDefault(); const f = $('idea-form').elements, title = f.title.value.trim(), raw = f.url.value.trim(), url = safeUrl(raw);
+  if (!title) { ideaError('Ponle un título para poder encontrarla.'); f.title.focus(); return; }
+  if (raw && !url) { ideaError('Ese enlace no parece una dirección web.'); f.url.focus(); return; }
+  const idea = { id: editing.id || newId(), title, note: f.note.value.trim(), group: f.group.value.trim() || 'Sin ordenar', url, image, ref: editing.ref || '', at: editing.at || Date.now() };
+  if (!ideas.upsert(idea)) { ideaError('El navegador no tiene sitio para guardarla. Quita la imagen o descarga una copia y borra ideas antiguas.'); return; }
+  $('idea').close(); const linked = idea.ref && !editing.id; refreshIdeas(); toast('Idea guardada');
+  if (linked && at.island !== 'ideas') return; // sigues donde estabas
+  go(pathOfItem(byUid.get(`ideas:${idea.id}`)));
+}
+function removeIdea(it) { if (!ideas.remove(it.id)) { toast('El navegador no ha dejado borrarla.'); return; } refreshIdeas(); toast('Idea borrada'); go(pathOf('ideas', groups.ideas.some((g) => g.slug === at.group) ? at.group : null)); }
+function backup() {
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: 'sangar-cosmos', ideas: ideas.list }, null, 2)], { type: 'application/json' })), download: `ideas-cosmos-${new Date().toISOString().slice(0, 10)}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function restore(file) {
+  if (!file) return; let n = -2; try { n = ideas.merge(JSON.parse(await file.text())); } catch { /* no es JSON */ }
+  if (n > 0) { refreshIdeas(); route(); toast(`${plural(n, META.ideas.unit)} de la copia`); } else toast(n === -1 ? 'No caben en este navegador.' : 'Ese archivo no es una copia de ideas.');
+}
+
+/* ---------- arranque ---------- */
+
+const handlers = {
+  pick(h) {
+    if (!h) { if (at.item) up(); return; }
+    if (h.type === 'island') go(pathOf(h.island)); else if (h.type === 'boat') go(pathOf(h.island, h.group.slug)); else if (h.type === 'sheet') go(pathOfShown(shown[h.index]));
+  },
+  hover(h, px) {
+    hot(h?.type === 'island' ? h.island : null);
+    if (h?.type === 'boat') tip(h.group.name, plural(h.group.items.length, META[h.island].unit), px); else if (h?.type === 'sheet') tip(shown[h.index].title, shown[h.index].sub || shown[h.index].group, px); else tip(null);
+  },
+  hoverMove: moveTip,
+  drag() { if (!at.island) $('hint').classList.add('is-off'); tip(null); },
+  reflow() { if (at.island) world.focus(at.island, shown, { group: at.group }); else world.frame(); placePanel(); if (at.item) world.select(shown.findIndex((x) => x.uid === at.item)); },
+  frame() { if (at.island) return; for (const id in labels) { let [x, y] = world.screenOf(id); const half = (labels[id].half ||= labels[id].offsetWidth / 2) + 8; x = Math.max(half, Math.min(innerWidth - half, x)); labels[id].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`; } }
+};
+
+function listen() {
+  addEventListener('hashchange', route); narrow.addEventListener('change', placePanel);
+  $('open-search').onclick = () => openSearch(false); $('open-idea').onclick = () => openIdea();
+  $('search-input').oninput = search; $('search-scope').onclick = () => { scoped = null; search(); $('search-input').focus(); };
+  $('search-input').onkeydown = (e) => {
+    const bs = [...$('search-list').querySelectorAll('button')]; if (!bs.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); bs[cursor]?.setAttribute('aria-current', 'false'); cursor = (cursor + (e.key === 'ArrowDown' ? 1 : -1) + bs.length) % bs.length; bs[cursor].setAttribute('aria-current', 'true'); bs[cursor].scrollIntoView({ block: 'nearest' }); }
+    if (e.key === 'Enter') { e.preventDefault(); pick(found[cursor]); }
+  };
+  $('idea-form').addEventListener('submit', saveIdea); $('idea-file').onchange = (e) => { readImage(e.target.files[0]); e.target.value = ''; }; $('idea-image-clear').onclick = () => setImage('');
+  $('idea').addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); readImage(f); } });
+  $('backup-file').onchange = (e) => { restore(e.target.files[0]); e.target.value = ''; };
+  document.querySelectorAll('dialog').forEach((d) => { d.addEventListener('pointerdown', (e) => { if (e.target === d && d.id === 'search') d.close(); }); d.querySelector('[data-close]').onclick = () => d.close(); });
+  addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]') || e.target.matches?.('input, textarea')) return;
+    if (e.key === 'Escape') up();
+    else if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); openSearch(false); }
+    else if (at.item && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.target.matches?.('pre')) { const i = shown.findIndex((x) => x.uid === at.item); go(pathOfShown(shown[(i + (e.key === 'ArrowRight' ? 1 : -1) + shown.length) % shown.length])); }
+  });
+}
+
+async function start() {
+  const say = (t) => { $('veil-text').textContent = t; };
+  const probe = document.createElement('canvas').getContext('webgl2');
+  if (!probe) { $('veil-text').replaceChildren('Este navegador no puede mostrar el mundo 3D. ', el('a', { href: 'index.html' }, 'Abrir la biblioteca normal')); return; }
+  probe.getExtension('WEBGL_lose_context')?.loseContext();
+  let missing;
+  try { ({ lib, missing } = await loadLibrary()); } catch { say('No se han podido leer los datos. Arranca el servidor con python3 server.py y recarga.'); return; }
+  await Promise.allSettled(['600 40px Raleway', '400 40px "Stinger Fit Light"'].map((f) => document.fonts.load(f)));
+  await new Promise((r) => setTimeout(r, 30)); // deja pintar el velo antes de construir
+  world = new World($('world'), handlers);
+  for (const m of ISLANDS) { if (m.id === 'ideas') continue; lib[m.id].forEach((i) => byUid.set(i.uid, i)); groups[m.id] = groupsOf(lib[m.id]); if (m.id !== 'vault') groups[m.id].sort((a, b) => b.items.length - a.items.length); groups[m.id].forEach((g, i) => g.items.forEach((x) => { x.ink = i + ISLANDS.indexOf(m); })); world.setBoats(m.id, groups[m.id]); }
+  ideas.load(); refreshIdeas(); listen(); shown = null; route(); if (!at.island) world.intro();
+  world.start(); $('veil').classList.add('is-off');
+  if (missing.length) toast(`Faltan datos: ${missing.join(', ')}`);
+}
+start().catch((e) => { console.error(e); $('veil-text').textContent = 'El Cosmos no ha podido arrancar. El detalle está en la consola del navegador.'; });
