@@ -1,7 +1,7 @@
 /**
  * Cosmos — contenido.
  * Lee los JSON de data/ y los convierte en islas > grupos > recursos.
- * También guarda las ideas propias en localStorage.
+ * También guarda las ideas propias en localStorage y las casa con las de Notion (notion.js).
  */
 export const IDEAS_KEY = 'sangar_cosmos_ideas';
 
@@ -106,35 +106,80 @@ export const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replac
 
 /* ---------- ideas propias ---------- */
 
+/** Lo que se compara para saber si una idea ha cambiado. */
+const OWN = ['title', 'note', 'group', 'url', 'ref', 'image'];
+
+/**
+ * Con Notion conectado cada idea lleva `nid` (su página), `dirty` (campos sin subir) e `img`
+ * (qué adjunto de Notion es su imagen). Sin Notion esos campos quedan vacíos.
+ */
 export const ideas = {
-  list: [],
+  list: [], cloud: false, gone: new Set(),
   load() {
     try { const raw = JSON.parse(localStorage.getItem(IDEAS_KEY) || '[]'); this.list = Array.isArray(raw) ? raw.map(sane).filter(Boolean) : []; } catch { this.list = []; }
   },
   /** Devuelve false si el navegador no deja guardar (lleno o bloqueado). */
   save(next) {
-    try { localStorage.setItem(IDEAS_KEY, JSON.stringify(next)); this.list = next; return true; } catch { return false; }
+    const put = (l) => { try { localStorage.setItem(IDEAS_KEY, JSON.stringify(l)); return true; } catch { return false; } };
+    // Las imágenes que ya están en Notion se pueden volver a bajar: son lo primero que sobra.
+    const ok = put(next) || (this.cloud && put(next.map((x) => (x.nid && x.img && !x.dirty.includes('image') ? { ...x, image: '', img: '' } : x))));
+    if (ok || this.cloud) this.list = next;
+    return ok || this.cloud;
   },
   upsert(idea) {
-    const i = this.list.findIndex((x) => x.id === idea.id);
-    const next = this.list.slice(); if (i < 0) next.push(idea); else next[i] = idea;
+    const i = this.list.findIndex((x) => x.id === idea.id), old = this.list[i];
+    const mine = old ? { ...old, ...idea, dirty: old.nid ? changed(old, idea) : [] } : { nid: '', img: '', dirty: [], ...idea };
+    const next = this.list.slice(); if (i < 0) next.push(mine); else next[i] = mine;
     return this.save(next);
   },
-  remove(id) { return this.save(this.list.filter((x) => x.id !== id)); },
+  remove(id) { const x = this.list.find((y) => y.id === id); if (!this.save(this.list.filter((y) => y.id !== id))) return false; if (x?.nid) this.gone.add(x.nid); return true; },
   /** Suma las ideas de una copia; las que ya existen se actualizan. */
   merge(raw) {
     const incoming = (Array.isArray(raw) ? raw : raw?.ideas || []).map(sane).filter(Boolean);
-    const map = new Map(this.list.map((x) => [x.id, x])); incoming.forEach((x) => map.set(x.id, x));
+    const map = new Map(this.list.map((x) => [x.id, x]));
+    incoming.forEach((x) => { const old = map.get(x.id); map.set(x.id, { ...x, nid: old?.nid || '', img: old?.img || '', dirty: old?.nid ? changed(old, x) : [] }); });
     return this.save([...map.values()]) ? incoming.length : -1;
+  },
+
+  /* con Notion */
+  pending() { return this.list.filter((x) => !x.nid || x.dirty.length); },
+  patch(id, o) { const i = this.list.findIndex((x) => x.id === id); if (i < 0) return; const next = this.list.slice(); next[i] = { ...next[i], ...o }; this.save(next); },
+  /** Junta lo que hay en Notion con lo que aún no ha subido. Devuelve true si algo ha cambiado. */
+  absorb(rows) {
+    const byNid = new Map(this.list.filter((x) => x.nid).map((x) => [x.nid, x])), loose = this.list.filter((x) => !x.nid), seen = new Set(), next = [];
+    for (const r of rows) {
+      seen.add(r.nid); if (this.gone.has(r.nid)) continue;
+      const clean = sane({ ...r, id: `n${r.nid}` });
+      let old = byNid.get(r.nid);
+      // Un alta que se quedó sin respuesta puede haber llegado: es la misma idea, no otra.
+      if (!old) { const k = loose.findIndex((x) => x.tried && ['title', 'note', 'group', 'url', 'ref'].every((f) => x[f] === clean[f])); if (k >= 0) { old = loose.splice(k, 1)[0]; old = { ...old, dirty: old.image && !r.file ? ['image'] : [], img: old.image && r.file ? r.file.key : '' }; } }
+      if (!old) { next.push({ ...clean, nid: r.nid, img: '', image: '', file: r.file }); continue; }
+      const x = { ...old, nid: r.nid, tried: false, at: r.at || old.at, file: r.file };
+      for (const f of ['title', 'note', 'group', 'url', 'ref']) if (!old.dirty.includes(f)) x[f] = clean[f];
+      if (!old.dirty.includes('image')) {
+        const key = r.file?.key || '';
+        if (old.img === '*') { if (key) x.img = key; else x.dirty = [...x.dirty, 'image']; } // recién subida: ahora se sabe cuál es
+        else if (key !== old.img) { x.image = ''; x.img = ''; }
+      }
+      next.push(x);
+    }
+    // Borradas en Notion: se van de aquí, salvo que tengan cambios tuyos sin subir.
+    for (const x of byNid.values()) if (!seen.has(x.nid) && x.dirty.length) next.push({ ...x, nid: '', img: '', dirty: [], file: null });
+    next.push(...loose); next.sort((a, b) => a.at - b.at);
+    for (const n of this.gone) if (!seen.has(n)) this.gone.delete(n);
+    const face = (l) => JSON.stringify(l.map((x) => [x.id, x.nid, x.dirty, ...OWN.map((f) => x[f])]));
+    const moved = face(next) !== face(this.list); this.save(next); return moved;
   }
 };
+const changed = (old, x) => OWN.filter((f) => old.dirty.includes(f) || old[f] !== x[f]);
 
 function sane(x) {
   if (!x || typeof x.title !== 'string' || !x.title.trim()) return null;
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
   return {
     id: str(x.id, 60).replace(/[^\w-]/g, '') || newId(), title: str(x.title, 140), note: str(x.note, 20000), group: str(x.group, 60).trim() || 'Sin ordenar',
-    url: safeUrl(x.url), image: /^data:image\/(jpeg|png|webp);base64,/.test(x.image || '') ? x.image : '', ref: str(x.ref, 120), at: Number(x.at) || Date.now()
+    url: safeUrl(x.url), image: /^data:image\/(jpeg|png|webp);base64,/.test(x.image || '') ? x.image : '', ref: str(x.ref, 120), at: Number(x.at) || Date.now(),
+    nid: /^[0-9a-f]{32}$/.test(x.nid || '') ? x.nid : '', img: str(x.img, 60), dirty: Array.isArray(x.dirty) ? OWN.filter((f) => x.dirty.includes(f)) : [], tried: x.tried === true
   };
 }
 export const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

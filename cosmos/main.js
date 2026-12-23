@@ -6,6 +6,7 @@ import { World } from './world.js';
 import { WORLD } from './islands.js';
 import { paintThumb } from './sheets.js';
 import { ISLANDS, loadLibrary, groupsOf, ideas, ideaItems, newId, safeUrl, slug, fold } from './data.js';
+import { connect, explain, linkOf } from './notion.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -93,7 +94,7 @@ function drawPlace(g) {
   const links = [];
   if (total) links.push(el('button', { type: 'button', class: 'link', onclick: () => openSearch(true) }, 'Ver como lista'));
   if (m.home && !PREVIEW) links.push(el('a', { class: 'link', href: m.home[0] }, m.home[1]));
-  if (m.id === 'ideas') { if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
+  if (m.id === 'ideas') { links.push(...cloudLinks()); if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
   const chip = (label, n, on, hash) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: () => go(hash) }, label, el('span', {}, String(n)));
   p.replaceChildren(...[
     el('div', { class: 'place__top' }, el('div', {}, el('h1', {}, g ? g.name : m.name), el('p', { class: 'place__line' }, empty ? 'Aún está vacío. Escribe la primera idea, o guarda aquí cualquier recurso de las otras islas.' : g ? plural(g.items.length, m.unit) : `${plural(total, m.unit)}. ${m.line}`)), el('div', { class: 'place__links' }, links)),
@@ -130,6 +131,7 @@ function drawDetail(it) {
   if (own) {
     const del = el('button', { type: 'button', class: 'ghost', onclick: () => { if (del.dataset.sure) removeIdea(it); else { del.dataset.sure = '1'; del.textContent = '¿Seguro? Borrar'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Borrar'; }, 3500); } } }, 'Borrar');
     actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea(own) }, 'Editar'), del);
+    if (own.nid) actions.push(el('a', { class: 'ghost', href: linkOf(own.nid), target: '_blank', rel: 'noopener' }, 'Abrir en Notion'));
     if (it.ref) actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => go(pathOfItem(it.ref)) }, `Ver en ${META[it.ref.island].name}`));
   } else actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea({ title: it.title, ref: it.uid }) }, 'Guardar en mis ideas'));
 
@@ -223,19 +225,86 @@ function saveIdea(e) {
   if (!title) { ideaError('Ponle un título para poder encontrarla.'); f.title.focus(); return; }
   if (raw && !url) { ideaError('Ese enlace no parece una dirección web.'); f.url.focus(); return; }
   const idea = { id: editing.id || newId(), title, note: f.note.value.trim(), group: f.group.value.trim() || 'Sin ordenar', url, image, ref: editing.ref || '', at: editing.at || Date.now() };
+  // Si la idea ha cambiado en Notion con el formulario abierto, solo mandan los campos que has tocado.
+  const now = editing.id && ideas.list.find((x) => x.id === editing.id);
+  if (now) for (const k of ['title', 'note', 'group', 'url', 'image', 'ref']) if (idea[k] === (editing[k] || '')) idea[k] = now[k];
   if (!ideas.upsert(idea)) { ideaError('El navegador no tiene sitio para guardarla. Quita la imagen o descarga una copia y borra ideas antiguas.'); return; }
-  $('idea').close(); const linked = idea.ref && !editing.id; refreshIdeas(); toast('Idea guardada');
+  $('idea').close(); const linked = idea.ref && !editing.id; refreshIdeas(); toast('Idea guardada'); push(idea.id);
   if (linked && at.island !== 'ideas') return; // sigues donde estabas
   go(pathOfItem(byUid.get(`ideas:${idea.id}`)));
 }
-function removeIdea(it) { if (!ideas.remove(it.id)) { toast('El navegador no ha dejado borrarla.'); return; } refreshIdeas(); toast('Idea borrada'); go(pathOf('ideas', groups.ideas.some((g) => g.slug === at.group) ? at.group : null)); }
+function removeIdea(it) {
+  const nid = ideas.list.find((x) => x.id === it.id)?.nid;
+  if (!ideas.remove(it.id)) { toast('El navegador no ha dejado borrarla.'); return; } refreshIdeas(); toast(nid && cloud ? 'Idea en la papelera de Notion' : 'Idea borrada'); if (nid) trash(nid);
+  go(pathOf('ideas', groups.ideas.some((g) => g.slug === at.group) ? at.group : null));
+}
 function backup() {
-  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: 'sangar-cosmos', ideas: ideas.list }, null, 2)], { type: 'application/json' })), download: `ideas-cosmos-${new Date().toISOString().slice(0, 10)}.json` });
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: 'sangar-cosmos', ideas: ideas.list.map(({ nid, img, dirty, tried, file, ...x }) => x) }, null, 2)], { type: 'application/json' })), download: `ideas-cosmos-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 async function restore(file) {
   if (!file) return; let n = -2; try { n = ideas.merge(JSON.parse(await file.text())); } catch { /* no es JSON */ }
-  if (n > 0) { refreshIdeas(); route(); toast(`${plural(n, META.ideas.unit)} de la copia`); } else toast(n === -1 ? 'No caben en este navegador.' : 'Ese archivo no es una copia de ideas.');
+  if (n > 0) { refreshIdeas(); route(); toast(`${plural(n, META.ideas.unit)} de la copia`); sync(); } else toast(n === -1 ? 'No caben en este navegador.' : 'Ese archivo no es una copia de ideas.');
+}
+
+/* ---------- Notion ---------- */
+
+/**
+ * Las ideas se ven al momento y suben después, de una en una (`line`), para que un alta,
+ * un cambio y un borrado seguidos lleguen en orden.
+ */
+let cloud = null, line = Promise.resolve(), busy = 0, trouble = null, lastPull = 0;
+const queue = (job) => { busy++; redrawCloud(); line = line.then(job).then(() => { trouble = null; }, (e) => { console.warn('Notion', e); trouble = e; }).finally(() => { busy--; redrawCloud(); }); return line; };
+
+function cloudLinks() {
+  if (!cloud) return [];
+  const n = ideas.pending().length, wait = n ? ` ${n === 1 ? 'Queda 1 idea' : `Quedan ${n} ideas`} por subir.` : '';
+  if (busy) return [el('span', { class: 'cloud' }, 'Hablando con Notion…')];
+  if (trouble) return [el('span', { class: 'cloud cloud--bad' }, explain(trouble) + wait), el('button', { type: 'button', class: 'link', onclick: sync }, 'Reintentar')];
+  if (n) return [el('span', { class: 'cloud' }, wait.trim()), el('button', { type: 'button', class: 'link', onclick: sync }, 'Subir a Notion')];
+  return [el('span', { class: 'cloud' }, 'Al día con Notion'), el('button', { type: 'button', class: 'link', onclick: sync }, 'Actualizar')];
+}
+function redrawCloud() { if (cloud && at.island === 'ideas') drawPlace(groups.ideas.find((g) => g.slug === at.group)); }
+/** Repinta la isla sin cerrar lo que estás leyendo. */
+function repaint() { refreshIdeas(); if (at.island === 'ideas') { const y = $('detail').scrollTop; route(); $('detail').scrollTop = y; } }
+
+async function pull() { const rows = await cloud.pull(); lastPull = Date.now(); if (ideas.absorb(rows)) repaint(); }
+async function send(id) {
+  let x = ideas.list.find((y) => y.id === id); if (!x) return;
+  if (!x.nid && x.tried) { await pull(); x = ideas.list.find((y) => y.id === id); if (!x) return; } // quizá llegó la otra vez
+  const fields = ['title', 'note', 'group', 'url', 'ref', 'image'], sent = { ...x };
+  if (x.nid && !x.dirty.length) return;
+  let lost, nid = x.nid;
+  if (nid) ({ lost } = await cloud.update(x, x.dirty)); else { ideas.patch(id, { tried: true }); ({ nid, lost } = await cloud.create(x)); }
+  const now = ideas.list.find((y) => y.id === id);
+  if (!now) { if (!sent.nid) await cloud.remove(nid); return; } // la borraste mientras subía
+  const dirty = fields.filter((f) => now[f] !== sent[f] || (f === 'image' && lost)), up = sent.nid ? sent.dirty.includes('image') : !!sent.image;
+  ideas.patch(id, { nid, tried: false, dirty, img: up && !lost ? (sent.image ? '*' : '') : now.img });
+  if (lost) toast('La idea está en Notion, pero su imagen no ha subido.');
+  if (!sent.nid) repaint();
+}
+function push(id) { if (cloud) queue(() => send(id)); }
+function trash(nid) { if (cloud) queue(() => cloud.remove(nid).catch(async (e) => { ideas.gone.delete(nid); toast('Notion no ha dejado borrarla. La idea vuelve.'); await pull().catch(() => {}); throw e; })); }
+/** Baja lo de Notion y sube lo pendiente. Las subidas solo salen de un botón tuyo. */
+function sync() { if (cloud) queue(async () => { await pull(); for (const x of ideas.pending()) await send(x.id); }).then(photos); }
+
+const unreadable = new Set(); let fetching = false;
+async function photos() {
+  if (fetching) return; fetching = true; let fresh = 0, t = Date.now();
+  try {
+    for (;;) {
+      const x = ideas.list.find((y) => y.nid && y.file && !y.image && !y.dirty.includes('image') && !unreadable.has(y.file.key)); if (!x) break;
+      const { key, file } = x.file;
+      try { const src = await cloud.image(file), now = ideas.list.find((y) => y.id === x.id); if (now && !now.image && now.file?.key === key && !now.dirty.includes('image')) { ideas.patch(x.id, { image: src, img: key }); fresh++; } else unreadable.add(key); } catch (e) { console.warn('Notion, imagen', e); unreadable.add(key); }
+      if (fresh && Date.now() - t > 1500 && !document.querySelector('dialog[open]')) { repaint(); fresh = 0; t = Date.now(); }
+    }
+  } finally { fetching = false; }
+  if (fresh) repaint();
+}
+async function startCloud() {
+  cloud = await connect(); if (!cloud) return;
+  ideas.cloud = true; const look = () => queue(pull).then(photos); look();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy && !trouble && Date.now() - lastPull > 60000) look(); });
 }
 
 /* ---------- arranque ---------- */
@@ -290,5 +359,6 @@ async function start() {
   ideas.load(); refreshIdeas(); listen(); shown = null; route(); if (!at.island) world.intro();
   world.start(); $('veil').classList.add('is-off');
   if (missing.length) toast(`Faltan datos: ${missing.join(', ')}`);
+  startCloud();
 }
 start().catch((e) => { console.error(e); $('veil-text').textContent = 'El Cosmos no ha podido arrancar. El detalle está en la consola del navegador.'; });

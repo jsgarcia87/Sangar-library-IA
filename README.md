@@ -155,7 +155,8 @@ npm run serve
 - **Sangar UI Components:** [http://localhost:3000/components.html](http://localhost:3000/components.html)
 
 ### Cosmos 3D: ideas y láminas
-- Las ideas se guardan **solo en el navegador donde las escribes**. En la isla *Mis ideas*, usa *Descargar copia* y *Cargar copia* para pasarlas a otro equipo.
+- En local, las ideas se guardan **solo en el navegador donde las escribes**. En la isla *Mis ideas*, usa *Descargar copia* y *Cargar copia* para pasarlas a otro equipo.
+- En la página publicada en Claude se sincronizan con una base de Notion a través del conector de quien la abre (`cosmos/notion.js`). La base se indica con `<meta name="cosmos:notion" content="collection://…">`; las columnas que espera están al principio de ese archivo.
 - Si cambian los componentes del Vault o sus carátulas, regenera las láminas: `python3 scripts/build_cosmos_atlas.py` (necesita Pillow).
 
 ### Directamente en el navegador
@@ -172,6 +173,7 @@ Sangar-library-IA/
 ├── cosmos.html / cosmos.css     # Cosmos 3D: página e interfaz
 ├── cosmos/                      # Código del mundo 3D (módulos ES, sin compilación)
 │   ├── data.js                  # Lee data/*.json y guarda las ideas (localStorage: sangar_cosmos_ideas)
+│   ├── notion.js                # Sincroniza las ideas con Notion (solo en la página publicada en Claude)
 │   ├── islands.js               # Las ocho islas: posición, cielo, colores y arquitectura
 │   ├── kit.js                   # Material de tres tonos y piezas (arcos, escaleras, barcos…)
 │   ├── sheets.js                # Láminas de los recursos
