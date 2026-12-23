@@ -1,0 +1,194 @@
+<?php
+/**
+ * Cosmos: API de cuentas, islas y recursos. Todo entra por aquí: api/index.php?r=ruta
+ * Cada consulta de recursos lleva el usuario de la sesión: nadie ve ni toca lo ajeno.
+ */
+require __DIR__ . '/lib.php';
+
+const FORMAS = ['observatorio', 'puerto', 'palacio', 'cascada', 'teatro', 'faro', 'monolitos', 'zigurat'];
+const CIELOS = ['noche', 'laguna', 'malva', 'niebla', 'ocaso', 'arena', 'alba', 'lila'];
+const MAX_RECURSOS = 500;
+
+/** Nombre de la API => columna y máximo. */
+const CAMPOS = ['title' => ['titulo', 140], 'note' => ['nota', 20000], 'group' => ['grupo', 60], 'url' => ['enlace', 2000], 'ref' => ['recurso', 120]];
+
+function campos(array $d)
+{
+    $c = [];
+    foreach (CAMPOS as $k => list($col, $max)) {
+        if (!array_key_exists($k, $d)) continue;
+        $c[$col] = texto($k, $max, $d);
+        if ($k === 'title' && $c[$col] === '') throw new Fallo(422, 'titulo', 'Falta el título.');
+        if ($k === 'url' && $c[$col] !== '' && !preg_match('#^https?://#i', $c[$col])) $c[$col] = '';
+    }
+    return $c;
+}
+
+function guardar_isla($uid, array $d)
+{
+    $n = texto('nombre', 40, $d);
+    if ($n === '') throw new Fallo(422, 'nombre', 'Ponle un nombre a tu isla.');
+    $f = in_array($d['forma'] ?? '', FORMAS, true) ? $d['forma'] : FORMAS[0];
+    $c = in_array($d['cielo'] ?? '', CIELOS, true) ? $d['cielo'] : CIELOS[0];
+    q('INSERT INTO cosmos_islas (usuario_id, nombre, forma, cielo) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), forma = VALUES(forma), cielo = VALUES(cielo)', [$uid, $n, $f, $c]);
+    return ['nombre' => $n, 'forma' => $f, 'cielo' => $c];
+}
+
+function correo_alta($uid, $email)
+{
+    enviar($email, 'Confirma tu isla en Sangar Cosmos', "Hola:\n\nAbre este enlace para confirmar tu correo y estrenar tu isla. Vale 24 horas.\n\n" . enlace($uid, 'verificar', 24) . "\n\nSi no has sido tú, no hagas nada.\n");
+}
+
+$rutas = [
+    'yo' => function () {
+        $r = ajuste('registro');
+        return ['usuario' => ficha(usuario()), 'registro' => in_array($r, ['abierto', 'invitacion'], true) ? $r : 'cerrado'];
+    },
+
+    'registro' => function () {
+        $modo = ajuste('registro');
+        if ($modo !== 'abierto' && $modo !== 'invitacion') throw new Fallo(403, 'cerrado', 'Ahora mismo no se admiten cuentas nuevas.');
+        freno('registro-ip', ip(), 10, 60);
+        if ($modo === 'invitacion' && ((string) ajuste('codigo_invitacion') === '' || !hash_equals((string) ajuste('codigo_invitacion'), texto('invitacion', 100)))) throw new Fallo(403, 'invitacion', 'Ese código de invitación no es correcto.');
+        $email = correo(); $hash = password_hash(clave_nueva(), PASSWORD_DEFAULT);
+        if (texto('nombre', 40) === '') throw new Fallo(422, 'nombre', 'Ponle un nombre a tu isla.');
+        freno('correo', $email, 4, 60);
+        $u = q('SELECT id, verificado FROM cosmos_usuarios WHERE email = ?', [$email])->fetch();
+        // La respuesta es la misma exista o no la cuenta: no se puede usar para averiguar quién está.
+        if ($u && $u['verificado']) {
+            enviar($email, 'Ya tienes una isla en Sangar Cosmos', "Hola:\n\nAlguien ha intentado crear una cuenta con este correo, pero ya tienes una. Entra aquí:\n\n" . rtrim(ajuste('url'), '/') . "/cosmos.html\n\nSi no recuerdas la contraseña, pide otra desde la misma ventana.\n");
+        } else {
+            db()->beginTransaction();
+            if ($u) { $uid = (int) $u['id']; q('UPDATE cosmos_usuarios SET clave = ? WHERE id = ?', [$hash, $uid]); }
+            else { q('INSERT INTO cosmos_usuarios (email, clave, creado) VALUES (?, ?, ?)', [$email, $hash, ahora()]); $uid = (int) db()->lastInsertId(); }
+            guardar_isla($uid, entrada());
+            db()->commit();
+            correo_alta($uid, $email);
+        }
+        return ['ok' => true];
+    },
+
+    'verificar' => function () {
+        entrada(); $uid = gastar_enlace('verificar');
+        q('UPDATE cosmos_usuarios SET verificado = ? WHERE id = ? AND verificado IS NULL', [ahora(), $uid]);
+        // No abre sesión: quien confirma el correo tiene que saber además la contraseña.
+        return ['ok' => true, 'email' => q('SELECT email FROM cosmos_usuarios WHERE id = ?', [$uid])->fetchColumn()];
+    },
+
+    'entrar' => function () {
+        $email = correo(); $c = entrada()['clave'] ?? ''; $c = is_string($c) ? $c : '';
+        freno('entrar-ip', ip(), 60, 15); freno('entrar', ip() . '|' . $email, 8, 15);
+        $u = q('SELECT id, clave, verificado FROM cosmos_usuarios WHERE email = ?', [$email])->fetch();
+        // Si no existe se calcula igualmente un hash, para tardar lo mismo.
+        if ($u) $bien = password_verify($c, $u['clave']); else { password_hash('nadie', PASSWORD_DEFAULT); $bien = false; }
+        if (!$u || !$bien) throw new Fallo(401, 'credenciales', 'El correo o la contraseña no son correctos.');
+        if (!$u['verificado']) {
+            freno('correo', $email, 4, 60); correo_alta((int) $u['id'], $email);
+            throw new Fallo(403, 'sin-verificar', 'Falta confirmar tu correo. Te acabamos de enviar otro enlace.');
+        }
+        if (password_needs_rehash($u['clave'], PASSWORD_DEFAULT)) q('UPDATE cosmos_usuarios SET clave = ? WHERE id = ?', [password_hash($c, PASSWORD_DEFAULT), $u['id']]);
+        q('DELETE FROM cosmos_intentos WHERE llave = ?', [llave('entrar', ip() . '|' . $email)]);
+        cerrar_sesion(); abrir_sesion((int) $u['id']);
+        $i = q('SELECT nombre, forma, cielo FROM cosmos_islas WHERE usuario_id = ?', [$u['id']])->fetch();
+        return ['usuario' => ficha($i + ['id' => $u['id'], 'email' => $email])];
+    },
+
+    'salir' => function () { entrada(); cerrar_sesion(); return ['ok' => true]; },
+
+    'olvido' => function () {
+        $email = correo(); freno('olvido-ip', ip(), 10, 60); freno('correo', $email, 4, 60);
+        if ($uid = q('SELECT id FROM cosmos_usuarios WHERE email = ?', [$email])->fetchColumn()) {
+            enviar($email, 'Cambia tu contraseña de Sangar Cosmos', "Hola:\n\nAbre este enlace para elegir una contraseña nueva. Vale una hora.\n\n" . enlace((int) $uid, 'clave', 1) . "\n\nSi no lo has pedido tú, no hagas nada: la de ahora sigue valiendo.\n");
+        }
+        return ['ok' => true];
+    },
+
+    'clave' => function () {
+        $c = clave_nueva(); $uid = gastar_enlace('clave');
+        q('UPDATE cosmos_usuarios SET clave = ?, verificado = COALESCE(verificado, ?) WHERE id = ?', [password_hash($c, PASSWORD_DEFAULT), ahora(), $uid]);
+        q('DELETE FROM cosmos_sesiones WHERE usuario_id = ?', [$uid]); // se cierran todas las sesiones abiertas
+        return ['ok' => true, 'email' => q('SELECT email FROM cosmos_usuarios WHERE id = ?', [$uid])->fetchColumn()];
+    },
+
+    'isla' => function () { $d = entrada(); $u = exigir_usuario(); return ['isla' => guardar_isla($u['id'], $d)]; },
+
+    'borrar-cuenta' => function () {
+        $c = entrada()['clave'] ?? ''; $u = exigir_usuario(); freno('borrar', $u['id'], 8, 15);
+        if (!is_string($c) || !password_verify($c, $u['clave'])) throw new Fallo(403, 'credenciales', 'La contraseña no es correcta.');
+        q('DELETE FROM cosmos_usuarios WHERE id = ?', [$u['id']]); // lo demás cae en cascada
+        galleta('', 1);
+        return ['ok' => true];
+    },
+
+    'recursos' => function () {
+        $u = exigir_usuario();
+        $f = q('SELECT id, cliente, titulo, nota, grupo, enlace, recurso, imagen_id, creado FROM cosmos_recursos WHERE usuario_id = ? ORDER BY creado, id', [$u['id']])->fetchAll();
+        return ['recursos' => array_map(function ($r) {
+            return ['id' => $r['id'], 'client' => $r['cliente'], 'title' => $r['titulo'], 'note' => $r['nota'], 'group' => $r['grupo'], 'url' => $r['enlace'], 'ref' => $r['recurso'], 'image' => $r['imagen_id'] ?: '', 'at' => (int) $r['creado']];
+        }, $f)];
+    },
+
+    /** Alta si no hay `id`, cambio si lo hay. Solo toca los campos que llegan. */
+    'recurso' => function () {
+        $d = entrada(); $u = exigir_usuario(); $uid = $u['id']; $c = campos($d); $id = texto('id', 32); $perdida = false;
+        db()->beginTransaction();
+        // La fila del usuario hace de cerrojo: dos altas a la vez no se saltan el máximo.
+        q('SELECT id FROM cosmos_usuarios WHERE id = ? FOR UPDATE', [$uid]);
+        if ($id === '') {
+            $cli = preg_replace('/[^\w-]/', '', texto('client', 60));
+            if ($cli === '' || !isset($c['titulo'])) throw new Fallo(422, 'titulo', 'Falta el título.');
+            // Repetir un alta que se quedó sin respuesta no crea otra: `cliente` es único por usuario.
+            $id = (string) q('SELECT id FROM cosmos_recursos WHERE usuario_id = ? AND cliente = ?', [$uid, $cli])->fetchColumn();
+            if ($id === '') {
+                if ((int) q('SELECT COUNT(*) FROM cosmos_recursos WHERE usuario_id = ?', [$uid])->fetchColumn() >= MAX_RECURSOS) throw new Fallo(409, 'lleno', 'Tu isla ya tiene ' . MAX_RECURSOS . ' recursos, el máximo por ahora.');
+                $id = bin2hex(random_bytes(16)); $at = (int) ($d['at'] ?? 0); $hoy = (int) (microtime(true) * 1000);
+                q("INSERT INTO cosmos_recursos (id, usuario_id, cliente, titulo, nota, enlace, creado) VALUES (?, ?, ?, ?, '', '', ?)", [$id, $uid, $cli, $c['titulo'], $at > 0 && $at < $hoy ? $at : $hoy]);
+            }
+        }
+        $fila = preg_match('/^[0-9a-f]{32}$/', $id) ? q('SELECT imagen_id FROM cosmos_recursos WHERE id = ? AND usuario_id = ?', [$id, $uid])->fetch() : false;
+        if (!$fila) throw new Fallo(404, 'no-existe', 'Ese recurso ya no está en tu isla.');
+        if (array_key_exists('image', $d)) {
+            $nueva = $d['image'] === '' ? null : imagen($d['image']);
+            if ($d['image'] !== '' && !$nueva) $perdida = true;
+            else {
+                $c['imagen_id'] = null;
+                if ($nueva) { $c['imagen_id'] = bin2hex(random_bytes(16)); q('INSERT INTO cosmos_imagenes (id, usuario_id, tipo, datos) VALUES (?, ?, ?, ?)', [$c['imagen_id'], $uid, $nueva[0], $nueva[1]]); }
+                if ($fila['imagen_id']) q('DELETE FROM cosmos_imagenes WHERE id = ? AND usuario_id = ?', [$fila['imagen_id'], $uid]);
+            }
+        }
+        if ($c) q('UPDATE cosmos_recursos SET ' . implode(', ', array_map(function ($k) { return "$k = ?"; }, array_keys($c))) . ' WHERE id = ? AND usuario_id = ?', array_merge(array_values($c), [$id, $uid]));
+        db()->commit();
+        return ['id' => $id, 'imagenPerdida' => $perdida];
+    },
+
+    'recurso-borrar' => function () {
+        entrada(); $u = exigir_usuario(); $id = texto('id', 32);
+        $img = q('SELECT imagen_id FROM cosmos_recursos WHERE id = ? AND usuario_id = ?', [$id, $u['id']])->fetchColumn();
+        q('DELETE FROM cosmos_recursos WHERE id = ? AND usuario_id = ?', [$id, $u['id']]);
+        if ($img) q('DELETE FROM cosmos_imagenes WHERE id = ? AND usuario_id = ?', [$img, $u['id']]);
+        return ['ok' => true]; // si ya no estaba, también vale
+    },
+
+    'imagen' => function () {
+        $u = exigir_usuario(); $id = $_GET['id'] ?? '';
+        $i = q('SELECT tipo, datos FROM cosmos_imagenes WHERE id = ? AND usuario_id = ?', [is_string($id) ? $id : '', $u['id']])->fetch();
+        if (!$i) throw new Fallo(404, 'no-existe', 'Esa imagen no está.');
+        header('Content-Type: ' . $i['tipo']); header("Content-Security-Policy: default-src 'none'"); echo $i['datos'];
+        return null;
+    },
+];
+
+ini_set('display_errors', '0');
+header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
+try {
+    $r = $_GET['r'] ?? '';
+    if (!is_string($r) || !isset($rutas[$r])) throw new Fallo(404, 'ruta', 'Esa ruta no existe.');
+    if (ajuste('db_name') === '') throw new Fallo(503, 'sin-config', 'Las cuentas aún no están configuradas en este servidor.');
+    if (random_int(1, 100) === 1) limpiar();
+    $d = $rutas[$r]();
+    if ($d !== null) responder($d);
+} catch (Throwable $e) {
+    try { if (db()->inTransaction()) db()->rollBack(); } catch (Throwable $x) { /* sin base */ }
+    if ($e instanceof Fallo) responder(['error' => $e->codigo, 'mensaje' => $e->getMessage()], $e->estado);
+    else { error_log('Cosmos: ' . $e->getMessage() . ' en ' . basename($e->getFile()) . ':' . $e->getLine()); responder(['error' => 'servidor', 'mensaje' => 'Algo ha fallado en el servidor. Prueba dentro de un rato.'], 500); }
+}

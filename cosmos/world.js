@@ -4,7 +4,7 @@
  */
 import * as THREE from '../public/vendor/three/three.module.min.js';
 import { shared, SKY_GLSL, SUN, Kit, stoneMaterial, boatGeometry, halo, rng } from './kit.js';
-import { WORLD, buildIsland, stoneGeometry, roseGeometry } from './islands.js';
+import { WORLD, buildIsland, stoneGeometry, roseGeometry, roseSpots } from './islands.js';
 import { Sheets } from './sheets.js';
 
 THREE.ColorManagement.enabled = false;
@@ -59,8 +59,18 @@ export class World {
   }
 
   archipelago() {
-    for (const [id, w] of Object.entries(WORLD)) {
-      const g = buildIsland(id);
+    for (const id of Object.keys(WORLD)) this.raise(id);
+    this.stoneMat = stoneMaterial({ top: '#ffffff', lit: '#ffd9c8', dim: '#8f7fb8', shade: '#8a86c4' });
+    this.paths(); this.roseBed();
+    // quien visita
+    this.walker = new THREE.Mesh(new THREE.BufferGeometry(), this.islands.ideas.g.userData.mat); this.walker.castShadow = false; this.scene.add(this.walker);
+    this.setWalker('ideas');
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Levanta una isla y la apunta en el mapa. */
+  raise(id) {
+      const w = WORLD[id], g = buildIsland(id);
       if (w.pos) g.position.set(...w.pos);
       else { const a = AZ - 0.72 + (w.ring / 7) * Math.PI * 2, R = RING + (w.far || 0); g.position.set(Math.sin(a) * R, w.lift, Math.cos(a) * R); }
       g.updateMatrixWorld(true);
@@ -70,9 +80,20 @@ export class World {
         if (o !== g && (o.userData.float || o.userData.spin)) this.anim.push({ o, y: o.position.y, ...o.userData });
         if (o.isSprite) (isle.halos ||= []).push(o); if (o.userData.away) (isle.falls ||= []).push(o.userData.away);
       });
-      this.scene.add(g);
-    }
-    // caminos de sillares entre el observatorio y cada isla
+      this.scene.add(g); return isle;
+  }
+
+  /** Cambia la isla del centro por otra arquitectura u otro cielo, sin recargar. */
+  rebuild(id) {
+    const old = this.islands[id], groups = old.boats.map((b) => b.group), n = this.roses.count, mine = new Set(); this.setBoats(id, []);
+    old.g.traverse((o) => { mine.add(o); if (o.isSprite) { o.material.map?.dispose(); o.material.dispose(); return; } if (o !== this.roses) o.geometry?.dispose(); if (o.material && !o.isInstancedMesh) o.material.dispose(); });
+    this.anim = this.anim.filter((a) => !mine.has(a.o)); this.scene.remove(old.g); old.boatMat?.dispose();
+    this.raise(id).away = old.away; this.paths(); this.roseBed(); this.setRoses(n); this.setBoats(id, groups); this.placed = false;
+    this.setWalker(this.walkerIsle); this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  /** Caminos de sillares entre el centro y cada isla. */
+  paths() {
     const places = [], c = this.islands.ideas;
     for (const i of Object.values(this.islands)) {
       if (i === c) continue;
@@ -80,15 +101,14 @@ export class World {
       const from = c.w.radius + 1.3, to = len - i.w.radius - (i.id === 'vault' ? 2.2 : 1.6), n = Math.max(3, Math.round((to - from) / 2.7));
       for (let s = 0; s < n; s++) { const t = n === 1 ? 0.5 : s / (n - 1), d = from + (to - from) * t; places.push([a.x + dir.x * d, a.y + (b.y - a.y) * (t * t * (3 - 2 * t)) - Math.sin(t * Math.PI) * 1.1, a.z + dir.z * d, Math.atan2(dir.x, dir.z) + (s % 2 ? 0.06 : -0.05), s * 0.7]); }
     }
-    this.stoneMat = stoneMaterial({ top: '#ffffff', lit: '#ffd9c8', dim: '#8f7fb8', shade: '#8a86c4' });
+    if (this.stones) { this.scene.remove(this.stones); this.stones.geometry.dispose(); this.stones.dispose(); }
     this.stones = new THREE.InstancedMesh(stoneGeometry('#fbe7cc', '#d9a9a6'), this.stoneMat, places.length); this.places = places; this.moveStones(0); this.scene.add(this.stones);
-    // rosas del observatorio
-    this.roseSpots = [...WORLD.ideas.spots]; const r = rng(5); this.roseSpots.sort(() => r() - 0.5);
+  }
+
+  roseBed() {
+    const c = this.islands.ideas; if (this.roses) { this.roses.geometry.dispose(); this.roses.dispose(); }
+    this.roseSpots = roseSpots(); const r = rng(5); this.roseSpots.sort(() => r() - 0.5);
     this.roses = new THREE.InstancedMesh(roseGeometry(), c.g.userData.mat, this.roseSpots.length); this.roses.count = 0; c.g.add(this.roses);
-    // quien visita
-    this.walker = new THREE.Mesh(new THREE.BufferGeometry(), c.g.userData.mat); this.walker.castShadow = false; this.scene.add(this.walker);
-    this.setWalker('ideas');
-    this.renderer.shadowMap.needsUpdate = true;
   }
 
   moveStones(t) {
@@ -161,7 +181,7 @@ export class World {
     if (!id) Object.assign(g, a < 0.9 ? { x: 2, y: -6, z: 2, dist: 172 * Math.min(2.5, 1.18 / a), phi: 0.98 } : { x: 1.5, y: -4, z: 1.5, dist: 172 * Math.max(1, 1.55 / a), phi: 0.56 });
     else {
       const p = this.islands[id].g.position, open = this.sheets.items.length > 0, top = open ? this.sheets.top : 0;
-      Object.assign(g, { x: p.x, z: p.z, y: p.y + (open ? 1.6 + lift * 0.62 + top * 0.3 : id === 'vault' ? 2.6 : 1.8), dist: (open ? 56 + top * 0.9 + lift * 0.9 : id === 'vault' ? 88 : 68) * Math.min(1.75, Math.pow(fit, 0.86)), phi: open ? 0.3 : 0.46 });
+      Object.assign(g, { x: p.x, z: p.z, y: p.y + (open ? 1.6 + lift * 0.62 + top * 0.3 : WORLD[id].radius > 11 ? 2.6 : 1.8), dist: (open ? 56 + top * 0.9 + lift * 0.9 : WORLD[id].radius > 11 ? 88 : 68) * Math.min(1.75, Math.pow(fit, 0.86)), phi: open ? 0.3 : 0.46 });
     }
     if (this.keepTheta !== true) { const t = g.theta ?? AZ; g.theta = AZ + Math.round((t - AZ) / (Math.PI * 2)) * Math.PI * 2; }
     this.zoomBase = g.dist; g.ox = this.panel[0]; g.oy = this.panel[1]; this.smooth = 0.62;

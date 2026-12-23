@@ -156,8 +156,21 @@ npm run serve
 
 ### Cosmos 3D: ideas y láminas
 - En local, las ideas se guardan **solo en el navegador donde las escribes**. En la isla *Mis ideas*, usa *Descargar copia* y *Cargar copia* para pasarlas a otro equipo.
+- Con cuentas activas (abajo), cada persona tiene su propia isla y sus recursos se guardan en la base de datos del hosting.
 - En la página publicada en Claude se sincronizan con una base de Notion a través del conector de quien la abre (`cosmos/notion.js`). La base se indica con `<meta name="cosmos:notion" content="collection://…">`; las columnas que espera están al principio de ese archivo.
 - Si cambian los componentes del Vault o sus carátulas, regenera las láminas: `python3 scripts/build_cosmos_atlas.py` (necesita Pillow).
+
+### Cosmos 3D: cuentas e islas propias (hosting con PHP y MySQL)
+Necesita PHP 7.4 o superior con PDO MySQL y, a ser posible, GD. Sin esto el Cosmos funciona igual, pero sin botón *Entrar*.
+
+1. En phpMyAdmin, importa `api/schema.sql`. Todas las tablas empiezan por `cosmos_`, así que pueden ir en una base que ya uses.
+2. Copia `api/config.example.php` como `api/config.php` y rellena la base de datos, la dirección pública (`url`, con `https://`), el correo que firma y el código de invitación. `config.php` no se sube a GitHub.
+3. Sube la web al hosting, incluidas `api/`, `cosmos/`, `data/`, `docs/` y `public/`.
+4. Abre `cosmos.html`, pulsa *Entrar* → *Crear mi isla* y confirma el correo.
+
+- `registro` decide quién puede darse de alta: `invitacion` (por defecto, pide el código), `abierto` o `cerrado`. No lo pongas en `abierto` sin tener antes una política de privacidad.
+- Cada isla es privada y admite 500 recursos. De las contraseñas y las sesiones solo se guarda el hash.
+- Para probar en local: `php -S localhost:3000` en vez de `server.py`, con `url` en `http://localhost:3000` y `correo_archivo` apuntando a un archivo fuera de la web para leer ahí los correos.
 
 ### Directamente en el navegador
 También puedes abrir `index.html` o `components.html` directamente desde el explorador de archivos: `app.js`, `components.js` y `shell.js` incluyen datos e iconos de respaldo para funcionar de forma autónoma sin servidor ni conexión a internet.
@@ -171,8 +184,12 @@ Sangar-library-IA/
 ├── index.html                   # Suite de IA: Generador Vídeo, Hero Frames, Prompts UX/UI, Expresiones, Storyboards y Biblioteca
 ├── components.html              # Galería de Referencias UI y Prompts para Agentes de Código
 ├── cosmos.html / cosmos.css     # Cosmos 3D: página e interfaz
+├── api/                         # Cuentas e islas: PHP + MySQL (schema.sql, config.example.php)
 ├── cosmos/                      # Código del mundo 3D (módulos ES, sin compilación)
 │   ├── data.js                  # Lee data/*.json y guarda las ideas (localStorage: sangar_cosmos_ideas)
+│   ├── cuenta.js                # Habla con api/: sesión y recursos de cada cuenta
+│   ├── taller.js                # Entrar, crear cuenta y dar forma a la isla
+│   ├── dom.js                   # Ayudas mínimas de interfaz
 │   ├── notion.js                # Sincroniza las ideas con Notion (solo en la página publicada en Claude)
 │   ├── islands.js               # Las ocho islas: posición, cielo, colores y arquitectura
 │   ├── kit.js                   # Material de tres tonos y piezas (arcos, escaleras, barcos…)

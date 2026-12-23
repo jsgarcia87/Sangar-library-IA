@@ -303,6 +303,26 @@ export const WORLD = {
   }
 };
 
+/* ---------- isla de cada persona ---------- */
+
+/** Las arquitecturas y los cielos que se pueden mezclar. Los nombres clave son los que guarda la API. */
+export const SHAPES = { observatorio: ['Observatorio', 'ideas'], puerto: ['Puerto', 'vault'], palacio: ['Palacio', 'prompts'], cascada: ['Cascada', 'glosario'], teatro: ['Teatro', 'storyboards'], faro: ['Faro', 'expresiones'], monolitos: ['Monolitos', 'herramientas'], zigurat: ['Zigurat', 'ui'] };
+export const SKIES = { noche: ['Noche', 'ideas'], laguna: ['Laguna', 'vault'], malva: ['Malva', 'prompts'], niebla: ['Niebla', 'glosario'], ocaso: ['Ocaso', 'storyboards'], arena: ['Arena', 'expresiones'], alba: ['Alba', 'herramientas'], lila: ['Lila', 'ui'] };
+const ORIGINAL = { ...WORLD };
+export const skyOf = (sky) => ORIGINAL[(SKIES[sky] || SKIES.noche)[1]].sky;
+
+/** Viste la isla del centro con una arquitectura y un cielo. Hay que reconstruirla después. */
+export function dress(shape, sky) {
+  const a = ORIGINAL[(SHAPES[shape] || SHAPES.observatorio)[1]], b = ORIGINAL[(SKIES[sky] || SKIES.noche)[1]];
+  WORLD.ideas = { ...a, pos: ORIGINAL.ideas.pos, sky: b.sky, ink: b.ink, tones: b.tones, cloak: ORIGINAL.ideas.cloak };
+}
+
+/** Donde no hay columnas, las rosas crecen por el borde de la isla. */
+export function roseSpots() {
+  const w = WORLD.ideas; if (w.spots) return [...w.spots];
+  const r = rng(23); return Array.from({ length: 96 }, () => { const a = r() * PI * 2, d = w.radius * (0.86 + r() * 0.1); return [Math.cos(a) * d, 0.2 + r() * 0.25, Math.sin(a) * d, r() * 6, 0.8 + r() * 0.6]; });
+}
+
 export function buildIsland(id) {
   const w = WORLD[id];
   const g = new THREE.Group();

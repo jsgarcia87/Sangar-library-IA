@@ -8,7 +8,7 @@
  */
 const SERVER = 'Notion';
 const COLUMN = { title: 'Idea', note: 'Nota', group: 'Grupo', url: 'Enlace', ref: 'Recurso', image: 'Imagen' };
-export const FIELDS = Object.keys(COLUMN);
+const FIELDS = Object.keys(COLUMN);
 const MAX_SVG = 195000; // Notion admite 200 KiB por adjunto de texto
 
 /* ---------- texto <-> Notion ---------- */
@@ -108,6 +108,8 @@ export async function connect() {
   }
 
   return {
+    words: { busy: 'Hablando con Notion…', ok: 'Al día con Notion', up: 'Subir a Notion', gone: 'Idea en la papelera de Notion', photo: 'La idea está en Notion, pero su imagen no ha subido.', keep: 'Notion no ha dejado borrarla. La idea vuelve.' },
+    explain, linkOf,
     /** Todas las filas, o un error: nunca una lista a medias. */
     async pull() {
       const rows = []; let cursor;
@@ -140,10 +142,10 @@ export async function connect() {
   };
 }
 
-export const linkOf = (nid) => `https://app.notion.com/p/${nid}`;
+const linkOf = (nid) => `https://app.notion.com/p/${nid}`;
 
 /** Cada fallo tiene un arreglo distinto; se dice cuál. */
-export function explain(e) {
+function explain(e) {
   switch (e?.code) {
     case 'needs_reauth': return 'Tu sesión de Notion ha caducado. Vuelve a conectarlo en los ajustes de Claude, en Conectores.';
     case 'server_not_connected': case 'server_not_found': return 'Notion no está conectado. Conéctalo en los ajustes de Claude, en Conectores.';

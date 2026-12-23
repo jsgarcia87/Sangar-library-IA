@@ -114,13 +114,15 @@ const OWN = ['title', 'note', 'group', 'url', 'ref', 'image'];
  * (qué adjunto de Notion es su imagen). Sin Notion esos campos quedan vacíos.
  */
 export const ideas = {
-  list: [], cloud: false, gone: new Set(),
-  load() {
-    try { const raw = JSON.parse(localStorage.getItem(IDEAS_KEY) || '[]'); this.list = Array.isArray(raw) ? raw.map(sane).filter(Boolean) : []; } catch { this.list = []; }
+  list: [], cloud: false, gone: new Set(), key: IDEAS_KEY,
+  /** Cada cuenta tiene su cajón en el navegador; sin cuenta, el de siempre. */
+  load(who) {
+    this.key = who ? `${IDEAS_KEY}:${who}` : IDEAS_KEY; this.gone.clear();
+    try { const raw = JSON.parse(localStorage.getItem(this.key) || '[]'); this.list = Array.isArray(raw) ? raw.map(sane).filter(Boolean) : []; } catch { this.list = []; }
   },
   /** Devuelve false si el navegador no deja guardar (lleno o bloqueado). */
   save(next) {
-    const put = (l) => { try { localStorage.setItem(IDEAS_KEY, JSON.stringify(l)); return true; } catch { return false; } };
+    const put = (l) => { try { localStorage.setItem(this.key, JSON.stringify(l)); return true; } catch { return false; } };
     // Las imágenes que ya están en Notion se pueden volver a bajar: son lo primero que sobra.
     const ok = put(next) || (this.cloud && put(next.map((x) => (x.nid && x.img && !x.dirty.includes('image') ? { ...x, image: '', img: '' } : x))));
     if (ok || this.cloud) this.list = next;
@@ -141,7 +143,12 @@ export const ideas = {
     return this.save([...map.values()]) ? incoming.length : -1;
   },
 
-  /* con Notion */
+  /** Lo escrito en este navegador antes de tener cuenta. */
+  strays() { try { const raw = JSON.parse(localStorage.getItem(IDEAS_KEY) || '[]'); return this.key === IDEAS_KEY || !Array.isArray(raw) ? [] : raw.map(sane).filter(Boolean); } catch { return []; } },
+  adopt() { const n = this.merge(this.strays()); if (n > 0) localStorage.removeItem(IDEAS_KEY); return n; },
+  forget() { try { if (this.key !== IDEAS_KEY) localStorage.removeItem(this.key); } catch { /* bloqueado */ } },
+
+  /* con Notion o con cuenta */
   pending() { return this.list.filter((x) => !x.nid || x.dirty.length); },
   patch(id, o) { const i = this.list.findIndex((x) => x.id === id); if (i < 0) return; const next = this.list.slice(); next[i] = { ...next[i], ...o }; this.save(next); },
   /** Junta lo que hay en Notion con lo que aún no ha subido. Devuelve true si algo ha cambiado. */
@@ -149,10 +156,10 @@ export const ideas = {
     const byNid = new Map(this.list.filter((x) => x.nid).map((x) => [x.nid, x])), loose = this.list.filter((x) => !x.nid), seen = new Set(), next = [];
     for (const r of rows) {
       seen.add(r.nid); if (this.gone.has(r.nid)) continue;
-      const clean = sane({ ...r, id: `n${r.nid}` });
+      const clean = sane({ ...r, id: r.client || `n${r.nid}` });
       let old = byNid.get(r.nid);
       // Un alta que se quedó sin respuesta puede haber llegado: es la misma idea, no otra.
-      if (!old) { const k = loose.findIndex((x) => x.tried && ['title', 'note', 'group', 'url', 'ref'].every((f) => x[f] === clean[f])); if (k >= 0) { old = loose.splice(k, 1)[0]; old = { ...old, dirty: old.image && !r.file ? ['image'] : [], img: old.image && r.file ? r.file.key : '' }; } }
+      if (!old) { const k = loose.findIndex((x) => (r.client ? x.id === r.client : x.tried && ['title', 'note', 'group', 'url', 'ref'].every((f) => x[f] === clean[f]))); if (k >= 0) { old = loose.splice(k, 1)[0]; old = { ...old, dirty: OWN.filter((f) => (f === 'image' ? old.image && !r.file : old[f] !== clean[f])), img: old.image && r.file ? r.file.key : '' }; } }
       if (!old) { next.push({ ...clean, nid: r.nid, img: '', image: '', file: r.file }); continue; }
       const x = { ...old, nid: r.nid, tried: false, at: r.at || old.at, file: r.file };
       for (const f of ['title', 'note', 'group', 'url', 'ref']) if (!old.dirty.includes(f)) x[f] = clean[f];
