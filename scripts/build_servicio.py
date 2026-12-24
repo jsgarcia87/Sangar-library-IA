@@ -9,7 +9,7 @@ public/assets/vault…) se queda fuera: cada persona empieza únicamente con su 
 import argparse, pathlib, shutil, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FILES = ['admin.css', 'cosmos.css', 'api/.htaccess', 'api/index.php', 'api/lib.php', 'api/admin.php', 'api/schema.sql', 'api/config.example.php',
+FILES = ['admin.css', 'cosmos.css', 'api/.htaccess', 'api/index.php', 'api/lib.php', 'api/admin.php', 'api/schema.sql', 'api/config.example.php', 'privacidad.php',
          'public/vendor/three/three.module.min.js', 'public/vendor/three/LICENSE', 'public/assets/logos/sangar-s-blanco.svg', 'public/assets/logos/sangar-s-negro.svg',
          *(f'public/assets/fonts/{n}.ttf' for n in ('StingerFit-Light', 'Raleway-Regular', 'Raleway-SemiBold', 'Raleway-Bold')),
          *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'cosmos').glob('*.js')))]
@@ -19,11 +19,13 @@ README = """Sangar Cosmos: instalación
 1. Crea el subdominio {host} en tu hosting, con su certificado (https).
 2. Crea una base de datos MySQL nueva, con su propio usuario, e importa api/schema.sql en phpMyAdmin.
 3. Copia api/config.example.php como api/config.php y rellena: base de datos, correo que firma, tu correo
-   en «admins» y un código de invitación de 8 caracteres o más.
+   en «admins», un código de invitación de 8 caracteres o más y tus datos para la política de privacidad
+   («titular» y «contacto» como mínimo).
 4. Sube todo el contenido de esta carpeta a la carpeta del subdominio. Ojo con api/.htaccess: empieza por punto
    y algunos programas de FTP lo esconden.
 5. Abre {url}, crea tu isla y confirma el correo.
 6. Entra en {url}/admin.html y mira «Por atender».
+7. Lee {url}/privacidad.php entera antes de invitar a nadie: es un borrador y respondes tú de lo que dice.
 
 Para actualizar: sube los archivos nuevos encima. No borres api/config.php.
 """
@@ -70,6 +72,7 @@ def main():
     def patch(name, pairs):
         (out / name).write_text(swap((out / name).read_text(), pairs, name))
     patch('cosmos/admin.js', [('`cosmos.html?isla=', '`./?isla=', 1), ("href: 'cosmos.html'", "href: './'", 1)])
+    patch('privacidad.php', [('href="cosmos.html"', 'href="./"', 1)])
     patch('api/lib.php', [("'/cosmos.html#cuenta/'", "'/#cuenta/'", 1)])
     patch('api/index.php', [('"/cosmos.html\\n', '"/\\n', 1)])
     patch('api/config.example.php', [("'https://ejemplo.com/cosmos'", f"'{url}'", 1)])

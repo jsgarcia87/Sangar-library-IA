@@ -15,6 +15,13 @@ return [
     // Quién firma los correos. Usa una cuenta que exista en tu dominio o acabarán en spam.
     'correo_de' => 'hola@ejemplo.com',
 
+    // Quién responde de los datos. Sale en privacidad.php; sin titular y contacto no se puede abrir el registro a cualquiera.
+    'titular' => '',        // tu nombre completo o el de tu empresa
+    'nif' => '',            // opcional aquí si ya está en tu aviso legal
+    'domicilio' => '',      // dirección postal, igual que el NIF
+    'contacto' => '',       // correo al que escribir sobre privacidad
+    'hosting' => '',        // empresa que aloja la web y la base de datos
+
     // Correos de quien administra. Con su cuenta de siempre entran en admin.html.
     'admins' => [],
 

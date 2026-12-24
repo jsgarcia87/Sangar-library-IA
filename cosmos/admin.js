@@ -6,13 +6,15 @@
 import { $, el, toast } from './dom.js';
 import { api } from './cuenta.js';
 
-const TABS = { resumen: 'Resumen', usuarios: 'Usuarios', contenido: 'Contenido', registro: 'Registro', actividad: 'Actividad' };
+const TABS = { resumen: 'Resumen', usuarios: 'Usuarios', contenido: 'Contenido', denuncias: 'Denuncias', registro: 'Registro', actividad: 'Actividad' };
 const STATE = { activa: 'Activa', 'sin-confirmar': 'Sin confirmar', suspendida: 'Suspendida' };
 const DONE = {
-  alta: 'Creó su cuenta', confirmada: 'Confirmó su correo', entrada: 'Entró', clave: 'Cambió la contraseña', publicada: 'Hizo pública su isla', cerrada: 'Dejó de compartir su isla', borrada: 'Una cuenta se borró a sí misma',
+  alta: 'Creó su cuenta', confirmada: 'Confirmó su correo', entrada: 'Entró', clave: 'Cambió la contraseña', publicada: 'Hizo pública su isla', cerrada: 'Dejó de compartir su isla', borrada: 'Una cuenta se borró a sí misma', 'admin-denuncia': 'Denuncia resuelta',
   'admin-suspender': 'Cuenta suspendida', 'admin-reactivar': 'Cuenta reactivada', 'admin-sesiones': 'Sesiones cerradas', 'admin-vetar': 'Isla cerrada a las visitas', 'admin-permitir': 'Isla con permiso para publicarse', 'admin-confirmar': 'Correo confirmado a mano', 'admin-reenviar': 'Enlace de confirmación reenviado', 'admin-borrar': 'Cuenta borrada',
   'admin-retirar': 'Recurso retirado', 'admin-reponer': 'Recurso repuesto', 'admin-registro': 'Registro cambiado', 'admin-codigo': 'Código de invitación cambiado'
 };
+const WHY = { ilegal: 'Es ilegal', odio: 'Odio o acoso', sexual: 'Sexual o violento', derechos: 'Usa algo suyo sin permiso', datos: 'Enseña datos de alguien', spam: 'Spam o engaño', otro: 'Otra cosa' };
+const RULED = { retirar: 'Recurso retirado', vetar: 'Isla cerrada', descartar: 'Descartada', hecho: 'Ya no estaba a la vista' };
 const MODE = { invitacion: 'Con invitación', abierto: 'Abierto', cerrado: 'Cerrado' };
 
 const nf = new Intl.NumberFormat('es'), num = (n) => nf.format(n);
@@ -33,7 +35,7 @@ async function draw(focus) {
   const mine = ++turn, { tab, id, f } = at(), view = $('view');
   $('tabs').hidden = !me; $('me').replaceChildren(...(me ? [me.email, el('button', { type: 'button', class: 'link', onclick: leave }, 'Salir')] : []));
   $('tabs').replaceChildren(...Object.entries(TABS).map(([k, t]) => el('a', { href: `#${k}`, 'aria-current': k === tab ? 'page' : null }, t)));
-  $('tabs').querySelector('[aria-current]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  document.fonts.ready.then(() => { const n = $('tabs'), a = n.querySelector('[aria-current]'); if (a) n.scrollLeft = a.offsetLeft - n.offsetLeft - (n.clientWidth - a.offsetWidth) / 2; });
   if (!me) { view.replaceChildren(door()); return; }
   view.setAttribute('aria-busy', 'true');
   let page;
@@ -107,7 +109,7 @@ const cell = (label, c, ...kids) => el('td', { 'data-label': label, class: c }, 
 function log(list, own) {
   if (!list.length) return el('p', { class: 'dim' }, 'Todavía no hay nada.');
   return el('ol', { class: 'log' }, list.map((a) => el('li', {},
-    when(a.cuando, full), el('div', {}, el('span', {}, DONE[a.que] || a.que), a.que === 'admin-registro' ? `: ${(MODE[a.detalle] || a.detalle).toLowerCase()}` : a.detalle && `: «${a.detalle}»`,
+    when(a.cuando, full), el('div', {}, el('span', {}, DONE[a.que] || a.que), a.que === 'admin-registro' || a.que === 'admin-denuncia' ? `: ${(MODE[a.detalle] || RULED[a.detalle] || a.detalle).toLowerCase()}` : a.detalle && `: «${a.detalle}»`,
       !own && a.email && [' · ', el('a', { href: link('usuarios', a.id) }, a.email)], a.autor && a.autor !== a.email && el('span', { class: 'dim' }, ` · por ${a.autor}`)))));
 }
 
@@ -126,8 +128,10 @@ const VIEW = {
     ];
     const mail = el('button', { type: 'button', class: 'link', onclick: async () => { mail.disabled = true; try { const { email } = await api('admin-correo', {}); toast(`Correo de prueba enviado a ${email}`); } catch (e) { toast(e.message); } mail.disabled = false; } }, 'Enviarme uno de prueba');
     const todo = [
+      d.denuncias && [`${many(d.denuncias, 'denuncia', 'denuncias')} sin revisar.`, el('a', { href: '#denuncias' }, 'Revisar')],
+      !s.privacidad && ['A la política de privacidad le faltan tus datos. Rellena «titular» y «contacto» en config.php.', el('a', { href: 'privacidad.php' }, 'Verla')],
       d.olvidadas && [`${many(d.olvidadas, 'cuenta lleva', 'cuentas llevan')} más de una semana sin confirmar.`, el('a', { href: '#usuarios?estado=sin-confirmar' }, 'Revisar')],
-      s.registro === 'abierto' && ['Cualquiera puede crear una cuenta. Necesitas una política de privacidad publicada.', el('a', { href: '#registro' }, 'Cambiar')],
+      s.registro === 'abierto' && s.privacidad && ['Cualquiera puede crear una cuenta. Repasa que la política de privacidad diga lo que haces.', el('a', { href: 'privacidad.php' }, 'Verla')],
       s.codigoCorto && ['El código de invitación es corto o está vacío.', el('a', { href: '#registro' }, 'Cambiar')],
       !s.https && ['La dirección de config.php no empieza por https. Las contraseñas viajan sin cifrar.'],
       !s.dominio && ['La dirección de config.php no es la de esta página: los enlaces de los correos irán a otro sitio.'],
@@ -160,11 +164,19 @@ const VIEW = {
       items(d.recursos), pager('contenido', f, d.total, d.porPagina)];
   },
 
+  async denuncias(f) {
+    const d = await api(`admin-denuncias${query(f)}`), done = f.estado === 'resueltas';
+    return [el('h1', {}, 'Denuncias'), el('p', { class: 'dim lead' }, 'Avisos de quien visita islas públicas. Al resolverlos, quien dejó su correo recibe la decisión. Se borran 180 días después.'),
+      el('div', { class: 'chips' }, [['', 'Sin revisar'], ['resueltas', 'Resueltas']].map(([v, t]) => el('a', { class: 'chip', href: link('denuncias', '', { estado: v }), 'aria-current': (f.estado || '') === v ? 'true' : null }, t))),
+      d.denuncias.length ? el('p', { class: 'count' }, many(d.total, 'denuncia', 'denuncias')) : el('p', { class: 'dim' }, done ? 'Todavía no has resuelto ninguna.' : 'Nada pendiente.'),
+      el('ul', { class: 'items' }, d.denuncias.map((n) => claim(n, done))), pager('denuncias', f, d.total, d.porPagina)];
+  },
+
   async registro() {
     const d = await api('admin-registro'), error = el('p', { class: 'form__error', role: 'alert', hidden: true }), save = el('button', { type: 'submit', class: 'solid' }, 'Guardar');
     const code = el('input', { name: 'codigo', type: 'text', value: d.codigo, maxLength: 100, autocomplete: 'off', spellcheck: false, autocapitalize: 'none' });
     const row = el('div', { class: 'code' }, el('label', {}, 'Código de invitación', code), el('button', { type: 'button', class: 'ghost', onclick: () => { code.value = fresh(); code.focus(); } }, 'Crear otro'));
-    const say = { invitacion: 'Solo quien tenga el código.', abierto: 'Cualquiera con un correo. Antes necesitas una política de privacidad publicada.', cerrado: 'Nadie nuevo. Las cuentas que ya existen siguen entrando.' };
+    const say = { invitacion: 'Solo quien tenga el código.', abierto: 'Cualquiera con un correo. Antes hay que rellenar «titular» y «contacto» en config.php, que salen en la política de privacidad.', cerrado: 'Nadie nuevo. Las cuentas que ya existen siguen entrando.' };
     const form = el('form', { class: 'form settings', noValidate: true, onsubmit: async (e) => {
       e.preventDefault(); error.hidden = true; save.disabled = true;
       try { await api('admin-registro', { modo: form.elements.modo.value, codigo: code.value.trim() }); toast('Registro guardado'); await draw(); } catch (x) { error.textContent = x.message; error.hidden = false; save.disabled = false; }
@@ -190,6 +202,23 @@ const items = (list, own) => el('ul', { class: 'items' }, list.map((r) => {
     el('div', { class: 'item' }, el('h3', {}, r.titulo, ' ', r.retirado && badge('Retirado', 'badge--bad')), r.nota && el('p', { class: 'note' }, r.nota), /^https?:\/\//i.test(r.enlace) && el('a', { class: 'url', href: r.enlace, target: '_blank', rel: 'noopener noreferrer nofollow' }, r.enlace),
       el('p', { class: 'dim' }, !own && [el('a', { href: link('usuarios', r.usuario) }, r.isla), ' · '], r.grupo && `${r.grupo} · `, when(r.creado))), flip);
 }));
+
+function claim(n, done) {
+  const r = n.recurso, gone = r ? !r.visible : !n.publica;
+  const rule = (decision, title, text, label) => el('button', { type: 'button', class: 'ghost', onclick: () => ask({ title, text: `${text}${n.email ? ` Se lo diremos a ${n.email}.` : ''}`, go: label, run: async () => {
+    const x = await api('admin-denuncia', { id: n.id, decision }); toast(`${x.resueltas === 1 ? 'Denuncia resuelta' : `${num(x.resueltas)} denuncias resueltas`}${x.sinCorreo ? ', pero no ha salido el correo' : ''}`);
+  } }) }, label);
+  return el('li', { class: 'claim' }, el('div', { class: 'thumb' }, r?.imagen && el('img', { loading: 'lazy', alt: '', src: `api/index.php?r=imagen&id=${r.imagen}` })),
+    el('div', { class: 'item' }, el('h3', {}, WHY[n.motivo] || n.motivo, ' ', done && badge(RULED[n.decision] || n.decision)), n.detalle && el('p', { class: 'said' }, `«${n.detalle}»`),
+      el('p', {}, r ? `Sobre «${r.titulo}», en ` : 'Sobre toda la isla ', el('a', { href: link('usuarios', n.usuario) }, n.isla), n.publica && [' · ', visit(n.direccion)]),
+      r?.nota && el('p', { class: 'note' }, r.nota), r && /^https?:\/\//i.test(r.enlace) && el('a', { class: 'url', href: r.enlace, target: '_blank', rel: 'noopener noreferrer nofollow' }, r.enlace),
+      !done && gone && el('p', { class: 'dim' }, r ? 'Ese recurso ya no está a la vista.' : 'Esa isla ya no es pública.'),
+      el('p', { class: 'dim' }, when(n.cuando, full), ` · ${n.email || 'sin correo'}`),
+      !done && el('div', { class: 'actions' }, gone && rule('hecho', '¿Cerrar la denuncia?', 'Ya no está a la vista, así que no hay nada que retirar.', 'Cerrar denuncia'),
+        !gone && r && rule('retirar', '¿Retirar el recurso?', 'Deja de verse en la isla pública. Su dueño lo conserva y verá que lo has retirado.', 'Retirar recurso'),
+        n.publica && !n.admin && rule('vetar', '¿Cerrar la isla a las visitas?', 'Su enlace dejará de funcionar y no podrá publicarla hasta que lo permitas. Su dueño la sigue usando en privado.', 'Cerrar isla'),
+        !gone && rule('descartar', '¿Descartar la denuncia?', 'El contenido se queda como está.', 'Descartar'))));
+}
 
 async function person(id) {
   const f = at().f, [{ usuario: u, actividad }, c] = await Promise.all([api(`admin-usuario&id=${id}`), api(`admin-contenido&id=${id}${query({ p: f.p })}`)]);

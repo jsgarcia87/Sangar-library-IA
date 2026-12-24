@@ -26,6 +26,14 @@ function fila_usuario($u)
     ];
 }
 
+/** Lo que se le cuenta a quien denunció, si dejó su correo. */
+const DECISIONES = [
+    'retirar' => 'Hemos retirado ese contenido de la isla pública.',
+    'vetar' => 'Hemos cerrado esa isla a las visitas.',
+    'descartar' => 'No hemos visto motivo para retirarlo. Si crees que nos equivocamos, responde a este correo con más detalles.',
+    'hecho' => 'Ese contenido ya no está a la vista.',
+];
+
 const USUARIOS = 'SELECT u.id, u.email, u.creado, u.visto, u.verificado, u.suspendida, i.nombre, i.publica, i.direccion, i.vetada,
     (SELECT COUNT(*) FROM cosmos_recursos r WHERE r.usuario_id = u.id) recursos, (SELECT COALESCE(SUM(m.peso), 0) FROM cosmos_imagenes m WHERE m.usuario_id = u.id) peso
     FROM cosmos_usuarios u JOIN cosmos_islas i ON i.usuario_id = u.id';
@@ -52,8 +60,9 @@ return [
             'visibles' => cuenta_de('SELECT COUNT(*) FROM cosmos_recursos r JOIN cosmos_islas i ON i.usuario_id = r.usuario_id WHERE ' . A_LA_VISTA . ' AND r.retirado = 0'),
             'retirados' => cuenta_de('SELECT COUNT(*) FROM cosmos_recursos WHERE retirado = 1'),
             'peso' => cuenta_de('SELECT COALESCE(SUM(peso), 0) FROM cosmos_imagenes'),
+            'denuncias' => cuenta_de('SELECT COUNT(*) FROM cosmos_denuncias WHERE resuelta IS NULL'),
             'sitio' => [
-                'registro' => $modo, 'codigoCorto' => $modo === 'invitacion' && mb_strlen($codigo) < 8,
+                'registro' => $modo, 'privacidad' => privacidad_lista(), 'codigoCorto' => $modo === 'invitacion' && mb_strlen($codigo) < 8,
                 'https' => stripos($url, 'https://') === 0, 'dominio' => parse_url($url, PHP_URL_HOST) === preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? ''),
                 'fotos' => function_exists('imagecreatefromstring'), 'correoReal' => (string) ajuste('correo_archivo') === '', 'php' => PHP_VERSION,
             ],
@@ -130,11 +139,52 @@ return [
         return ['ok' => true];
     },
 
+    'admin-denuncias' => function () {
+        exigir_admin(); $d = ' FROM cosmos_denuncias n JOIN cosmos_islas i ON i.usuario_id = n.usuario_id JOIN cosmos_usuarios u ON u.id = n.usuario_id LEFT JOIN cosmos_recursos r ON r.id = n.recurso_id AND r.usuario_id = n.usuario_id WHERE ' . (filtro('estado') === 'resueltas' ? 'n.resuelta IS NOT NULL ORDER BY n.resuelta DESC, n.id DESC' : 'n.resuelta IS NULL ORDER BY n.id');
+        $f = q('SELECT n.*, i.nombre, i.publica, i.direccion, u.email duenio, u.suspendida, r.id vivo, r.nota, r.enlace, r.imagen_id, r.oculto, r.retirado' . $d . corte())->fetchAll();
+        return ['total' => cuenta_de('SELECT COUNT(*)' . $d), 'porPagina' => POR_PAGINA, 'denuncias' => array_map(function ($n) {
+            // Lo que su dueño ha vuelto privado no se enseña, aunque alguien lo denunciara antes.
+            $abierta = $n['publica'] && !$n['suspendida']; $ver = $abierta && $n['vivo'] && !$n['oculto'];
+            return ['id' => (int) $n['id'], 'cuando' => iso($n['cuando']), 'motivo' => $n['motivo'], 'detalle' => $n['detalle'], 'email' => $n['email'], 'resuelta' => iso($n['resuelta']), 'decision' => $n['decision'],
+                'usuario' => (int) $n['usuario_id'], 'admin' => es_admin($n['duenio']), 'isla' => $n['nombre'], 'direccion' => (string) $n['direccion'], 'publica' => $abierta,
+                'recurso' => $n['recurso_id'] === null ? null : ['titulo' => $n['titulo'], 'visible' => $ver && !$n['retirado'], 'nota' => $ver ? $n['nota'] : '', 'enlace' => $ver ? $n['enlace'] : '', 'imagen' => $ver ? (string) $n['imagen_id'] : '']];
+        }, $f)];
+    },
+
+    /** Resuelve una denuncia. Retirar o cerrar resuelve también las demás que pedían lo mismo. */
+    'admin-denuncia' => function () {
+        $d = entrada(); $yo = exigir_admin(); $que = $d['decision'] ?? '';
+        if (!is_string($que) || !isset(DECISIONES[$que])) throw new Fallo(422, 'datos', 'Esa decisión no existe.');
+        db()->beginTransaction();
+        $n = q('SELECT n.id, n.usuario_id, n.recurso_id, n.titulo, u.email FROM cosmos_denuncias n JOIN cosmos_usuarios u ON u.id = n.usuario_id WHERE n.id = ? AND n.resuelta IS NULL FOR UPDATE', [(int) ($d['id'] ?? 0)])->fetch();
+        if (!$n) throw new Fallo(404, 'no-existe', 'Esa denuncia ya está resuelta.');
+        $uid = (int) $n['usuario_id']; $cuales = 'id = ?'; $v = [$n['id']];
+        if ($que === 'retirar') {
+            if (!$n['recurso_id'] || !q('SELECT r.id FROM cosmos_recursos r JOIN cosmos_islas i ON i.usuario_id = r.usuario_id WHERE r.id = ? AND r.usuario_id = ? AND ' . A_LA_VISTA, [$n['recurso_id'], $uid])->fetchColumn()) throw new Fallo(409, 'no-existe', 'Ese recurso ya no está a la vista.');
+            if (q('UPDATE cosmos_recursos SET retirado = 1 WHERE id = ?', [$n['recurso_id']])->rowCount()) anotar('admin-retirar', $uid, $yo['id'], $n['titulo']);
+            $cuales = 'recurso_id = ? AND resuelta IS NULL'; $v = [$n['recurso_id']];
+        } elseif ($que === 'vetar') {
+            if (es_admin($n['email'])) throw new Fallo(403, 'admin', 'Las cuentas de administración no se tocan desde aquí. Quítala antes de «admins» en config.php.');
+            q('UPDATE cosmos_islas SET vetada = 1, publica = 0 WHERE usuario_id = ?', [$uid]); anotar('admin-vetar', $uid, $yo['id']);
+            $cuales = 'usuario_id = ? AND resuelta IS NULL'; $v = [$uid];
+        }
+        $avisos = q("SELECT DISTINCT email FROM cosmos_denuncias WHERE $cuales AND email <> ''", $v)->fetchAll(PDO::FETCH_COLUMN);
+        $num = q("UPDATE cosmos_denuncias SET resuelta = ?, decision = ? WHERE $cuales", array_merge([ahora(), $que], $v))->rowCount();
+        anotar('admin-denuncia', $uid, $yo['id'], $que); db()->commit();
+        $sin = 0;
+        foreach ($avisos as $e) {
+            try { enviar($e, 'Hemos revisado tu denuncia en Sangar Cosmos', "Hola:\n\nNos avisaste de algo" . ($n['titulo'] !== '' && $que !== 'vetar' ? " en Sangar Cosmos: «{$n['titulo']}»" : ' en Sangar Cosmos') . ". Lo hemos revisado.\n\n" . DECISIONES[$que] . "\n\nGracias por avisar.\n"); }
+            catch (Fallo $x) { $sin++; }
+        }
+        return ['resueltas' => $num, 'avisadas' => count($avisos) - $sin, 'sinCorreo' => $sin];
+    },
+
     'admin-registro' => function () {
         $yo = exigir_admin();
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $modo = texto('modo', 20); $codigo = texto('codigo', 100);
             if (!in_array($modo, ['invitacion', 'abierto', 'cerrado'], true)) throw new Fallo(422, 'datos', 'Elige cómo se entra.');
+            if ($modo === 'abierto' && !privacidad_lista()) throw new Fallo(422, 'privacidad', 'Antes completa la política de privacidad: rellena «titular» y «contacto» en api/config.php.');
             if ($modo === 'invitacion' && mb_strlen($codigo) < 8) throw new Fallo(422, 'invitacion', 'El código necesita al menos 8 caracteres.');
             $antes = [modo_registro(), ajuste_vivo('codigo_invitacion')];
             foreach (['registro' => $modo] + ($modo === 'invitacion' ? ['codigo_invitacion' => $codigo] : []) as $k => $v) q('INSERT INTO cosmos_ajustes (clave, valor) VALUES (?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)', [$k, $v]);

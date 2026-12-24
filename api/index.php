@@ -10,6 +10,8 @@ const CIELOS = ['noche', 'laguna', 'malva', 'niebla', 'ocaso', 'arena', 'alba', 
 const MAX_RECURSOS = 500;
 const MAX_FOTOS = 100 * 1024 * 1024; // por cuenta: las fotos viven en la base de datos
 
+const MOTIVOS = ['ilegal' => 'es ilegal', 'odio' => 'odio o acoso', 'sexual' => 'sexual o violento', 'derechos' => 'usa algo mío sin permiso', 'datos' => 'enseña datos de alguien', 'spam' => 'spam o engaño', 'otro' => 'otra cosa'];
+
 /** Nombre de la API => columna y máximo. */
 const CAMPOS = ['title' => ['titulo', 140], 'note' => ['nota', 20000], 'group' => ['grupo', 60], 'url' => ['enlace', 2000], 'ref' => ['recurso', 120]];
 
@@ -153,6 +155,31 @@ $rutas = [
         return ['isla' => ['nombre' => $i['nombre'], 'forma' => $i['forma'], 'cielo' => $i['cielo'], 'mia' => $u && (int) $u['id'] === (int) $i['usuario_id']], 'recursos' => array_map(function ($r) { return recurso($r, false); }, $f)];
     },
 
+    /** Aviso de quien visita, con o sin cuenta, sobre una isla pública o uno de sus recursos. */
+    'denuncia' => function () {
+        $dir = texto('isla', 40); $rid = texto('recurso', 32); $motivo = texto('motivo', 20); $detalle = texto('detalle', 1000);
+        if (!isset(MOTIVOS[$motivo])) throw new Fallo(422, 'motivo', 'Elige qué pasa.');
+        if ($motivo === 'otro' && $detalle === '') throw new Fallo(422, 'detalle', 'Cuéntanos qué pasa.');
+        $email = texto('email', 190) === '' ? '' : correo();
+        freno('denuncia-ip', ip(), 5, 60);
+        $i = q('SELECT i.usuario_id, i.nombre FROM cosmos_islas i JOIN cosmos_usuarios u ON u.id = i.usuario_id WHERE i.direccion = ? AND i.publica = 1 AND u.suspendida IS NULL', [$dir])->fetch();
+        if (!$i) throw new Fallo(404, 'no-existe', 'Esa isla ya no es pública.');
+        $titulo = '';
+        if ($rid !== '') {
+            $titulo = q('SELECT titulo FROM cosmos_recursos WHERE id = ? AND usuario_id = ? AND oculto = 0 AND retirado = 0', [$rid, $i['usuario_id']])->fetchColumn();
+            if ($titulo === false) throw new Fallo(404, 'no-existe', 'Ese recurso ya no está a la vista.');
+        }
+        freno('denuncia-isla', $i['usuario_id'], 40, 1440);
+        // Un correo a la administración por hora como mucho: las demás esperan en el panel.
+        $avisar = !q('SELECT 1 FROM cosmos_denuncias WHERE cuando > ? LIMIT 1', [ahora(-3600)])->fetchColumn();
+        q('INSERT INTO cosmos_denuncias (cuando, usuario_id, recurso_id, titulo, motivo, detalle, email) VALUES (?, ?, ?, ?, ?, ?, ?)', [ahora(), $i['usuario_id'], $rid === '' ? null : $rid, $titulo, $motivo, $detalle, $email]);
+        if ($avisar) foreach (array_filter((array) ajuste('admins'), 'is_string') as $a) {
+            try { enviar($a, 'Denuncia nueva en Sangar Cosmos', "Hola:\n\nHan denunciado contenido de la isla «{$i['nombre']}». Motivo: " . MOTIVOS[$motivo] . ".\n\nRevísalo aquí:\n\n" . rtrim(ajuste('url'), '/') . "/admin.html#denuncias\n"); }
+            catch (Fallo $e) { /* la denuncia ya está guardada y sale en el panel */ }
+        }
+        return ['ok' => true];
+    },
+
     'borrar-cuenta' => function () {
         $c = entrada()['clave'] ?? ''; $u = exigir_usuario(); freno('borrar', $u['id'], 8, 15);
         if (!is_string($c) || !password_verify($c, $u['clave'])) throw new Fallo(403, 'credenciales', 'La contraseña no es correcta.');
@@ -228,7 +255,7 @@ try {
     $r = $_GET['r'] ?? '';
     if (!is_string($r) || !isset($rutas[$r])) throw new Fallo(404, 'ruta', 'Esa ruta no existe.');
     if (ajuste('db_name') === '') throw new Fallo(503, 'sin-config', 'Las cuentas aún no están configuradas en este servidor.');
-    if (random_int(1, 100) === 1) limpiar();
+    if (random_int(1, 20) === 1) limpiar();
     $d = $rutas[$r]();
     if ($d !== null) responder($d);
 } catch (Throwable $e) {

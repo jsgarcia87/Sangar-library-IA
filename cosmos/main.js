@@ -9,6 +9,7 @@ import { paintThumb } from './sheets.js';
 import { ISLANDS, loadLibrary, groupsOf, ideas, ideaItems, guestItems, newId, safeUrl, slug, fold } from './data.js';
 import { connect } from './notion.js';
 import { whoami, account, visit, download } from './cuenta.js';
+import { openReport } from './denuncia.js';
 import { setupAccount, openDoor, doorway, closeWorkshop, workshopOpen } from './taller.js';
 
 const plural = (n, [one, many]) => `${n} ${n === 1 ? one : many}`;
@@ -98,7 +99,7 @@ function drawPlace(g) {
   const links = [];
   if (total) links.push(el('button', { type: 'button', class: 'link', onclick: () => openSearch(true) }, 'Ver como lista'));
   if (m.home && !PREVIEW) links.push(el('a', { class: 'link', href: m.home[0] }, m.home[1]));
-  if (m.id === 'ideas' && guest) links.push(el('button', { type: 'button', class: 'link', onclick: () => copy(location.origin + location.pathname + location.search) }, 'Copiar enlace'), SOLO && !who?.usuario && joinLink()); else if (m.id === 'ideas') { links.push(...cloudLinks()); if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
+  if (m.id === 'ideas' && guest) links.push(el('button', { type: 'button', class: 'link', onclick: () => copy(location.origin + location.pathname + location.search) }, 'Copiar enlace'), SOLO && !who?.usuario && joinLink(), who && !guest.isla.mia && el('button', { type: 'button', class: 'link', onclick: () => report() }, 'Denunciar')); else if (m.id === 'ideas') { links.push(...cloudLinks()); if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
   const chip = (label, n, on, hash) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: () => go(hash) }, label, el('span', {}, String(n)));
   p.replaceChildren(...[
     el('div', { class: 'place__top' }, el('div', {}, el('h1', {}, g ? g.name : m.name), el('p', { class: 'place__line' }, empty ? guest ? 'Aún no hay nada a la vista en esta isla.' : SOLO ? `Aún está vacía. ${who?.usuario ? 'Guarda aquí enlaces, notas e imágenes: cada recurso abre una rosa.' : 'Pruébala: guarda un enlace, una nota o una imagen.'}` : 'Aún está vacía. Añade lo primero, o guarda aquí cualquier recurso de las otras islas.' : g ? plural(g.items.length, m.unit) : `${plural(total, m.unit)}. ${m.line}`)), el('div', { class: 'place__links' }, links)),
@@ -139,7 +140,7 @@ function drawDetail(it) {
     actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea(own) }, 'Editar'), del);
     if (own.nid && cloud?.linkOf) actions.push(el('a', { class: 'ghost', href: cloud.linkOf(own.nid), target: '_blank', rel: 'noopener' }, 'Abrir en Notion'));
     if (it.ref) actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => go(pathOfItem(it.ref)) }, `Ver en ${META[it.ref.island].name}`));
-  } else if (it.guest) actions.push(el('button', { type: 'button', class: main || it.url ? 'ghost' : 'solid', onclick: () => borrow(it) }, say.keep));
+  } else if (it.guest) actions.push(el('button', { type: 'button', class: main || it.url ? 'ghost' : 'solid', onclick: () => borrow(it) }, say.keep), who && !guest.isla.mia && el('button', { type: 'button', class: 'ghost', onclick: () => report(it) }, 'Denunciar'));
   else actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea({ title: it.title, ref: it.uid }) }, say.keep));
 
   const field = (f) => el('section', { class: 'field' }, el('div', { class: 'field__head' }, el('h3', {}, f.label), f.copy && el('button', { type: 'button', class: 'link', onclick: () => copy(f.value) }, 'Copiar')), f.copy ? el('pre', { tabIndex: 0 }, f.value) : el('p', {}, f.value));
@@ -219,6 +220,7 @@ function openIdea(from = {}) {
   $('idea').showModal(); f.title.focus(); f.title.select();
 }
 /** Copia a lo tuyo un recurso de la isla que visitas. */
+const report = (item) => openReport({ isla: guest.address, nombre: guest.isla.nombre, item, email: who?.usuario?.email });
 async function borrow(it) {
   if (guest.isla.mia) { toast('Ya es tuyo: esta es tu isla.'); return; }
   let img = ''; if (it.guest.image) { try { img = await download(it.guest.image); } catch { toast('Su imagen no se ha podido copiar.'); } }
@@ -400,7 +402,7 @@ async function start() {
   if (SOLO) { alone(); lib = { ideas: [] }; missing = []; } else try { ({ lib, missing } = await loadLibrary()); } catch { tell('No se han podido leer los datos. Arranca el servidor con python3 server.py y recarga.'); return; }
   await Promise.allSettled(['600 40px Raleway', '400 40px "Stinger Fit Light"'].map((f) => document.fonts.load(f)));
   await new Promise((r) => setTimeout(r, 30)); // deja pintar el velo antes de construir
-  who = await asked; guest = await hosted; const lost = address && !guest;
+  who = await asked; guest = await hosted; if (guest) guest.address = address; const lost = address && !guest;
   if (lost) history.replaceState(null, '', location.pathname + location.hash); else if (guest && !location.hash) history.replaceState(null, '', '#ideas');
   speak(who?.usuario); if (who) setupAccount(who, household);
   world = new World($('world'), handlers);

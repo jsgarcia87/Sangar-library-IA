@@ -46,6 +46,7 @@ export function openDoor(mode, { email = '', note = '', token = '' } = {}) {
   el('div', { class: 'form__head' }, el('h2', { id: 'account-title' }, m.title), el('button', { type: 'button', class: 'icon', 'aria-label': 'Cerrar', onclick: () => d.close() }, icon(X))),
   note && el('p', { class: 'form__ref' }, note),
   m.fields().filter(Boolean).map((f) => { const [label, props, hint] = FIELD[f](email); return el('label', {}, label, el('input', { ...props, 'data-name': label.toLowerCase() }), hint && el('small', {}, hint)); }),
+  mode === 'registro' && el('small', {}, 'Al crear tu isla confirmas que tienes 14 años o más. ', el('a', { href: 'privacidad.php', target: '_blank', rel: 'noopener' }, 'Cómo tratamos tus datos')),
   error,
   el('div', { class: 'form__foot form__foot--split' }, el('div', { class: 'form__links' }, m.links().filter(Boolean).map(([to, t]) => el('button', { type: 'button', class: 'link', onclick: () => openDoor(to, { email: form.elements.email?.value || '', note: mode === 'verificar' && to === 'entrar' ? 'Entra con tu contraseña y te mandamos un enlace nuevo.' : '' }) }, t))), submit));
   const fail = (t) => { error.textContent = t; error.hidden = false; };
@@ -104,7 +105,7 @@ export function openWorkshop() {
     el('div', { class: 'detail__nav' }, el('span', {}, 'Los cambios se ven al momento'), el('button', { type: 'button', class: 'icon', 'aria-label': 'Cerrar', onclick: closeWorkshop }, icon(X))),
     el('h2', {}, 'Mi isla'), form,
     el('section', { class: 'field' }, el('h3', {}, 'Compartir'), share()),
-    el('section', { class: 'field' }, el('h3', {}, 'Cuenta'), el('p', {}, user.email), el('div', { class: 'detail__actions' }, user.admin && el('a', { class: 'ghost', href: 'admin.html' }, 'Administrar'), leave, el('button', { type: 'button', class: 'ghost', onclick: () => { bye.hidden = !bye.hidden; if (!bye.hidden) bye.elements.clave.focus(); } }, 'Borrar cuenta')), bye));
+    el('section', { class: 'field' }, el('h3', {}, 'Cuenta'), el('p', {}, user.email), el('div', { class: 'detail__actions' }, user.admin && el('a', { class: 'ghost', href: 'admin.html' }, 'Administrar'), leave, el('button', { type: 'button', class: 'ghost', onclick: () => { bye.hidden = !bye.hidden; if (!bye.hidden) bye.elements.clave.focus(); } }, 'Borrar cuenta')), el('p', {}, el('a', { href: 'privacidad.php', target: '_blank', rel: 'noopener' }, 'Privacidad')), bye));
   p.hidden = false; p.scrollTop = 0; on.panel(); p.focus({ preventScroll: true });
 }
 const linkTo = (d) => `${location.origin}${location.pathname}?isla=${d}`;

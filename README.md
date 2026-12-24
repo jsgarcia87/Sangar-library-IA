@@ -170,9 +170,11 @@ Necesita PHP 7.4 o superior con PDO MySQL y, a ser posible, GD. Sin esto el Cosm
 
 - **Panel de administración:** pon tu correo en `admins` (`api/config.php`), entra con tu cuenta y abre `admin.html`, o *Mi isla* → *Administrar*. Tiene resumen con avisos de configuración, usuarios, contenido público, registro y actividad. De lo privado solo enseña cuánto hay, no qué es.
 - Desde el panel se puede suspender, reactivar o borrar cuentas, cerrar una isla a las visitas, retirar un recurso y cambiar quién puede registrarse. Lo que se cambia ahí manda sobre `config.php`.
-- `registro` decide quién puede darse de alta: `invitacion` (por defecto, pide el código), `abierto` o `cerrado`. No lo pongas en `abierto` sin tener antes una política de privacidad.
-- Si ya habías importado `schema.sql` antes de las islas públicas, importa también `api/schema-2.sql`, una sola vez. Si la tenías de antes del panel de administración, importa además `api/schema-3.sql`. Siempre en ese orden y antes de subir los archivos nuevos.
+- `registro` decide quién puede darse de alta: `invitacion` (por defecto, pide el código), `abierto` o `cerrado`. El panel no deja ponerlo en `abierto` mientras falten `titular` y `contacto` en `config.php`.
+- Si ya habías importado `schema.sql` antes de las islas públicas, importa también `api/schema-2.sql`, una sola vez. Si la tenías de antes del panel de administración, importa además `api/schema-3.sql`, y si es de antes de las denuncias, `api/schema-4.sql`. Siempre en ese orden y antes de subir los archivos nuevos.
 - Cada isla nace privada. En *Mi isla* → *Compartir* se hace pública con su propia dirección, `cosmos.html?isla=tu-direccion`: la ve cualquiera que la tenga, sin cuenta y sin poder tocar nada. Los recursos marcados «Solo para mí» no se envían a las visitas.
+- **Denuncias:** quien visita una isla pública puede denunciarla entera o un recurso suelto, sin cuenta. Llegan a *Denuncias* en el panel, con un aviso por correo a `admins` (uno por hora como mucho). Se resuelven retirando el recurso, cerrando la isla o descartando, y quien dejó su correo recibe la decisión.
+- **Privacidad:** `privacidad.php` describe lo que hace este código y toma de `config.php` el titular, el contacto y el hosting. Es un borrador, sin revisar por un abogado. Si cambias qué se guarda o cuánto tiempo, cambia también esa página.
 - Cada isla admite 500 recursos y 100 MB de fotos. De las contraseñas y las sesiones solo se guarda el hash.
 - Para probar en local: `php -S localhost:3000` en vez de `server.py`, con `url` en `http://localhost:3000` y `correo_archivo` apuntando a un archivo fuera de la web para leer ahí los correos.
 

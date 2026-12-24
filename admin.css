@@ -81,7 +81,7 @@ html:has(.admin), body.admin { height: auto; min-height: 100%; overflow: visible
 
 @media (max-width: 760px) {
   .top { flex-wrap: wrap; gap: 0 12px; } .tabs { order: 3; flex: 0 0 calc(100% + var(--pad) * 2); margin-inline: calc(var(--pad) * -1); padding-inline: calc(var(--pad) - 8px); }
-  .admin .tabs a { padding: 0 6px; font-size: 14px; } .tabs { gap: 0; }
+  .admin .tabs a { padding: 0 6px; font-size: 14px; } .tabs { gap: 0; mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); } .tabs::after { content: ''; flex: 0 0 32px; }
   .view { padding-top: 24px; } .view h1 { font-size: 32px; } .view h1.mail { font-size: 24px; }
   .facts { grid-template-columns: 1fr 1fr; } .facts li:nth-child(3) { border-left: 0; } .facts li:nth-child(n + 3) { border-top: 1px solid var(--line); } .admin .facts a { padding: 16px; }
   .table thead { display: none; } .table, .table tbody, .table caption { display: block; }
@@ -92,3 +92,9 @@ html:has(.admin), body.admin { height: auto; min-height: 100%; overflow: visible
   .log li { grid-template-columns: 1fr; gap: 0; }
   .sieve select { flex: 1; }
 }
+
+.claim .item { gap: 6px; } .claim .said { white-space: pre-line; overflow-wrap: anywhere; max-width: 70ch; } .claim .actions { margin: 8px 0 0; }
+.claim .thumb:empty { visibility: hidden; }
+
+.prose { max-width: 720px; } .prose h2 { margin: 36px 0 8px; font-size: 20px; } .prose h3 { margin: 18px 0 4px; font: 700 16px/1.4 var(--text); }
+.prose p { line-height: 1.6; margin-bottom: 10px; text-wrap: pretty; } .prose code { font: .92em ui-monospace, Menlo, monospace; }

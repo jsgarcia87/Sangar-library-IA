@@ -148,6 +148,8 @@ kbd { font: 600 12px/1 var(--text); padding: 4px 7px; border: 1px solid currentC
 .form small { font-weight: 400; color: var(--ivory-dim); }
 .form label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; } .check input { width: 20px; height: 20px; accent-color: var(--coral); flex: none; }
 .sheet--account { width: min(440px, calc(100vw - 32px)); }
+.why { border: 0; padding: 0; } .why .picks { grid-template-columns: 1fr 1fr; margin: 0; } .why .pick { align-content: center; } .why legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 14px; }
+.form small a { text-underline-offset: 3px; }
 
 /* ---------- taller de la isla ---------- */
 .workshop__form { display: grid; gap: 22px; margin-top: 18px; justify-items: start; }

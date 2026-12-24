@@ -123,6 +123,7 @@ function limpiar()
     q('DELETE FROM cosmos_sesiones WHERE caduca < ?', [ahora()]);
     q('DELETE FROM cosmos_enlaces WHERE caduca < ?', [ahora()]);
     q('DELETE FROM cosmos_actividad WHERE cuando < ?', [ahora(-180 * 86400)]);
+    q('DELETE FROM cosmos_denuncias WHERE resuelta < ?', [ahora(-180 * 86400)]);
 }
 
 /** Línea en el registro de actividad. `detalle` nunca lleva correos ni contenido privado. */
@@ -181,6 +182,9 @@ function es_admin($email)
 {
     return in_array(mb_strtolower($email), array_map('mb_strtolower', array_filter((array) ajuste('admins'), 'is_string')), true);
 }
+
+/** Sin esto la política de privacidad está a medias. */
+function privacidad_lista() { return trim((string) ajuste('titular')) !== '' && filter_var(ajuste('contacto'), FILTER_VALIDATE_EMAIL) !== false; }
 
 function exigir_admin()
 {
