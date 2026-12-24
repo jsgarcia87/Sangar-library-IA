@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS cosmos_usuarios (
   clave VARCHAR(255) NOT NULL,
   verificado DATETIME NULL,
   creado DATETIME NOT NULL,
+  visto DATETIME NULL,
+  suspendida DATETIME NULL,
   UNIQUE KEY email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -17,6 +19,7 @@ CREATE TABLE IF NOT EXISTS cosmos_islas (
   cielo VARCHAR(20) NOT NULL DEFAULT 'noche',
   publica TINYINT(1) NOT NULL DEFAULT 0,
   direccion VARCHAR(40) CHARACTER SET ascii NULL,
+  vetada TINYINT(1) NOT NULL DEFAULT 0,
   UNIQUE KEY direccion (direccion),
   FOREIGN KEY (usuario_id) REFERENCES cosmos_usuarios (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -26,6 +29,7 @@ CREATE TABLE IF NOT EXISTS cosmos_imagenes (
   usuario_id INT UNSIGNED NOT NULL,
   tipo VARCHAR(20) NOT NULL,
   datos MEDIUMBLOB NOT NULL,
+  peso INT UNSIGNED NOT NULL DEFAULT 0,
   FOREIGN KEY (usuario_id) REFERENCES cosmos_usuarios (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -41,6 +45,7 @@ CREATE TABLE IF NOT EXISTS cosmos_recursos (
   imagen_id CHAR(32) CHARACTER SET ascii NULL,
   creado BIGINT UNSIGNED NOT NULL,
   oculto TINYINT(1) NOT NULL DEFAULT 0,
+  retirado TINYINT(1) NOT NULL DEFAULT 0,
   UNIQUE KEY alta (usuario_id, cliente),
   FOREIGN KEY (usuario_id) REFERENCES cosmos_usuarios (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -66,4 +71,22 @@ CREATE TABLE IF NOT EXISTS cosmos_intentos (
   llave CHAR(64) CHARACTER SET ascii NOT NULL,
   cuando DATETIME NOT NULL,
   KEY llave (llave, cuando)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS cosmos_ajustes (
+  clave VARCHAR(40) CHARACTER SET ascii NOT NULL PRIMARY KEY,
+  valor VARCHAR(190) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Quién hizo qué. Sin IP ni correos: al borrar una cuenta sus líneas se quedan sin nombre.
+CREATE TABLE IF NOT EXISTS cosmos_actividad (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  cuando DATETIME NOT NULL,
+  que VARCHAR(20) CHARACTER SET ascii NOT NULL,
+  usuario_id INT UNSIGNED NULL,
+  autor_id INT UNSIGNED NULL,
+  detalle VARCHAR(190) NOT NULL DEFAULT '',
+  KEY cuando (cuando),
+  FOREIGN KEY (usuario_id) REFERENCES cosmos_usuarios (id) ON DELETE SET NULL,
+  FOREIGN KEY (autor_id) REFERENCES cosmos_usuarios (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

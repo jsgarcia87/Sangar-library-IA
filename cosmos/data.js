@@ -161,7 +161,7 @@ export const ideas = {
       // Un alta que se quedó sin respuesta puede haber llegado: es la misma idea, no otra.
       if (!old) { const k = loose.findIndex((x) => (r.client ? x.id === r.client : x.tried && PLAIN.every((f) => x[f] === clean[f]))); if (k >= 0) { old = loose.splice(k, 1)[0]; old = { ...old, dirty: OWN.filter((f) => (f === 'image' ? old.image && !r.file : old[f] !== clean[f])), img: old.image && r.file ? r.file.key : '' }; } }
       if (!old) { next.push({ ...clean, nid: r.nid, img: '', image: '', file: r.file }); continue; }
-      const x = { ...old, nid: r.nid, tried: false, at: r.at || old.at, file: r.file };
+      const x = { ...old, nid: r.nid, tried: false, at: r.at || old.at, file: r.file, removed: clean.removed };
       for (const f of PLAIN) if (!old.dirty.includes(f)) x[f] = clean[f];
       if (!old.dirty.includes('image')) {
         const key = r.file?.key || '';
@@ -174,7 +174,7 @@ export const ideas = {
     for (const x of byNid.values()) if (!seen.has(x.nid) && x.dirty.length) next.push({ ...x, nid: '', img: '', dirty: [], file: null });
     next.push(...loose); next.sort((a, b) => a.at - b.at);
     for (const n of this.gone) if (!seen.has(n)) this.gone.delete(n);
-    const face = (l) => JSON.stringify(l.map((x) => [x.id, x.nid, x.dirty, ...OWN.map((f) => x[f])]));
+    const face = (l) => JSON.stringify(l.map((x) => [x.id, x.nid, x.dirty, x.removed, ...OWN.map((f) => x[f])]));
     const moved = face(next) !== face(this.list); this.save(next); return moved;
   }
 };
@@ -186,7 +186,7 @@ function sane(x) {
   return {
     id: str(x.id, 60).replace(/[^\w-]/g, '') || newId(), title: str(x.title, 140), note: str(x.note, 20000), group: str(x.group, 60).trim() || 'Sin ordenar',
     url: safeUrl(x.url), image: /^data:image\/(jpeg|png|webp);base64,/.test(x.image || '') ? x.image : '', ref: str(x.ref, 120), at: Number(x.at) || Date.now(),
-    nid: /^[0-9a-f]{32}$/.test(x.nid || '') ? x.nid : '', img: str(x.img, 60), dirty: Array.isArray(x.dirty) ? OWN.filter((f) => x.dirty.includes(f)) : [], tried: x.tried === true, hidden: x.hidden === true
+    nid: /^[0-9a-f]{32}$/.test(x.nid || '') ? x.nid : '', img: str(x.img, 60), dirty: Array.isArray(x.dirty) ? OWN.filter((f) => x.dirty.includes(f)) : [], tried: x.tried === true, hidden: x.hidden === true, removed: x.removed === true
   };
 }
 export const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

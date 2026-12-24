@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#1b1440">
+  <title>Administración · Sangar Cosmos</title>
+  <meta name="cosmos:api" content="api/index.php">
+  <link rel="icon" type="image/svg+xml" href="public/assets/logos/sangar-s-negro.svg">
+  <link rel="stylesheet" href="cosmos.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin">
+  <header class="top">
+    <a class="mark" href="cosmos.html" title="Volver al Cosmos"><img src="public/assets/logos/sangar-s-blanco.svg" alt="Volver al Cosmos" width="30" height="30"></a>
+    <nav id="tabs" class="tabs" aria-label="Secciones" hidden></nav>
+    <span id="me" class="me"></span>
+  </header>
+  <main id="view" class="view" tabindex="-1" aria-live="off"><p class="dim">Cargando…</p></main>
+  <noscript><p class="view">El panel necesita JavaScript.</p></noscript>
+
+  <dialog id="ask" class="sheet sheet--account" aria-labelledby="ask-title"></dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="cosmos/admin.js"></script>
+</body>
+</html>

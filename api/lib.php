@@ -24,6 +24,19 @@ function ajuste($k)
     return $c[$k];
 }
 
+/** Lo que se cambia desde el panel. Si no se ha tocado, vale lo de config.php. */
+function ajuste_vivo($k)
+{
+    $v = q('SELECT valor FROM cosmos_ajustes WHERE clave = ?', [$k])->fetchColumn();
+    return $v === false ? (string) ajuste($k) : $v;
+}
+
+function modo_registro()
+{
+    $m = ajuste_vivo('registro');
+    return in_array($m, ['abierto', 'invitacion'], true) ? $m : 'cerrado';
+}
+
 function db()
 {
     static $pdo = null;
@@ -109,6 +122,13 @@ function limpiar()
     q('DELETE FROM cosmos_intentos WHERE cuando < ?', [ahora(-86400)]);
     q('DELETE FROM cosmos_sesiones WHERE caduca < ?', [ahora()]);
     q('DELETE FROM cosmos_enlaces WHERE caduca < ?', [ahora()]);
+    q('DELETE FROM cosmos_actividad WHERE cuando < ?', [ahora(-180 * 86400)]);
+}
+
+/** Línea en el registro de actividad. `detalle` nunca lleva correos ni contenido privado. */
+function anotar($que, $uid, $autor = null, $detalle = '')
+{
+    q('INSERT INTO cosmos_actividad (cuando, que, usuario_id, autor_id, detalle) VALUES (?, ?, ?, ?, ?)', [ahora(), $que, $uid, $autor, mb_substr($detalle, 0, 190)]);
 }
 
 /* ---------- sesión ---------- */
@@ -140,7 +160,7 @@ function usuario()
 {
     $t = $_COOKIE[GALLETA] ?? '';
     if (!is_string($t) || !preg_match('/^[0-9a-f]{64}$/', $t)) return null;
-    return q('SELECT u.id, u.email, u.clave, i.nombre, i.forma, i.cielo, i.publica, i.direccion FROM cosmos_sesiones s JOIN cosmos_usuarios u ON u.id = s.usuario_id JOIN cosmos_islas i ON i.usuario_id = u.id WHERE s.hash = ? AND s.caduca > ?', [hash('sha256', $t), ahora()])->fetch() ?: null;
+    return q('SELECT u.id, u.email, u.clave, i.nombre, i.forma, i.cielo, i.publica, i.direccion, i.vetada FROM cosmos_sesiones s JOIN cosmos_usuarios u ON u.id = s.usuario_id JOIN cosmos_islas i ON i.usuario_id = u.id WHERE s.hash = ? AND s.caduca > ? AND u.suspendida IS NULL', [hash('sha256', $t), ahora()])->fetch() ?: null;
 }
 
 function exigir_usuario()
@@ -150,10 +170,29 @@ function exigir_usuario()
     return $u;
 }
 
+/** Lo demás cae en cascada. En la actividad quedan las líneas, sin nombre ni títulos. */
+function borrar_cuenta($uid)
+{
+    q("UPDATE cosmos_actividad SET detalle = '' WHERE usuario_id = ?", [$uid]);
+    q('DELETE FROM cosmos_usuarios WHERE id = ?', [$uid]);
+}
+
+function es_admin($email)
+{
+    return in_array(mb_strtolower($email), array_map('mb_strtolower', array_filter((array) ajuste('admins'), 'is_string')), true);
+}
+
+function exigir_admin()
+{
+    $u = exigir_usuario();
+    if (!es_admin($u['email'])) throw new Fallo(403, 'admin', 'Esta cuenta no administra el sitio.');
+    return $u;
+}
+
 function ficha($u)
 {
     // `llave` identifica la cuenta en el navegador sin enseñar el número interno.
-    return $u ? ['llave' => substr(hash('sha256', 'cosmos|' . $u['id'] . '|' . $u['email']), 0, 16), 'email' => $u['email'], 'isla' => ['nombre' => $u['nombre'], 'forma' => $u['forma'], 'cielo' => $u['cielo'], 'publica' => (bool) $u['publica'], 'direccion' => (string) $u['direccion']]] : null;
+    return $u ? ['llave' => substr(hash('sha256', 'cosmos|' . $u['id'] . '|' . $u['email']), 0, 16), 'email' => $u['email'], 'admin' => es_admin($u['email']), 'isla' => ['nombre' => $u['nombre'], 'forma' => $u['forma'], 'cielo' => $u['cielo'], 'publica' => (bool) $u['publica'], 'direccion' => (string) $u['direccion'], 'vetada' => (bool) $u['vetada']]] : null;
 }
 
 /* ---------- correo ---------- */
@@ -167,12 +206,19 @@ function enlace($uid, $uso, $horas)
     return rtrim(ajuste('url'), '/') . '/cosmos.html#cuenta/' . $uso . '/' . $t;
 }
 
-function gastar_enlace($uso)
+function duenio_enlace($uso)
 {
     $h = hash('sha256', texto('token', 64));
     $uid = q('SELECT usuario_id FROM cosmos_enlaces WHERE hash = ? AND uso = ? AND caduca > ?', [$h, $uso, ahora()])->fetchColumn();
-    if (!$uid || !q('DELETE FROM cosmos_enlaces WHERE hash = ?', [$h])->rowCount()) throw new Fallo(410, 'enlace', 'Ese enlace ya se ha usado o ha caducado. Pide otro.');
+    if (!$uid) throw new Fallo(410, 'enlace', 'Ese enlace ya se ha usado o ha caducado. Pide otro.');
     return (int) $uid;
+}
+
+function gastar_enlace($uso)
+{
+    $uid = duenio_enlace($uso);
+    if (!q('DELETE FROM cosmos_enlaces WHERE hash = ?', [hash('sha256', texto('token', 64))])->rowCount()) throw new Fallo(410, 'enlace', 'Ese enlace ya se ha usado o ha caducado. Pide otro.');
+    return $uid;
 }
 
 function enviar($para, $asunto, $cuerpo)

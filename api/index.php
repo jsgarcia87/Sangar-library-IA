@@ -8,6 +8,7 @@ require __DIR__ . '/lib.php';
 const FORMAS = ['observatorio', 'puerto', 'palacio', 'cascada', 'teatro', 'faro', 'monolitos', 'zigurat'];
 const CIELOS = ['noche', 'laguna', 'malva', 'niebla', 'ocaso', 'arena', 'alba', 'lila'];
 const MAX_RECURSOS = 500;
+const MAX_FOTOS = 100 * 1024 * 1024; // por cuenta: las fotos viven en la base de datos
 
 /** Nombre de la API => columna y máximo. */
 const CAMPOS = ['title' => ['titulo', 140], 'note' => ['nota', 20000], 'group' => ['grupo', 60], 'url' => ['enlace', 2000], 'ref' => ['recurso', 120]];
@@ -29,7 +30,7 @@ function campos(array $d)
 function recurso($r, $propio)
 {
     $x = ['id' => $r['id'], 'title' => $r['titulo'], 'note' => $r['nota'], 'group' => $r['grupo'], 'url' => $r['enlace'], 'ref' => $r['recurso'], 'image' => $r['imagen_id'] ?: '', 'at' => (int) $r['creado']];
-    return $propio ? $x + ['client' => $r['cliente'], 'hidden' => (bool) $r['oculto']] : $x;
+    return $propio ? $x + ['client' => $r['cliente'], 'hidden' => (bool) $r['oculto'], 'removed' => (bool) $r['retirado']] : $x;
 }
 
 function guardar_isla($uid, array $d)
@@ -44,20 +45,30 @@ function guardar_isla($uid, array $d)
 
 function correo_alta($uid, $email)
 {
-    enviar($email, 'Confirma tu isla en Sangar Cosmos', "Hola:\n\nAbre este enlace para confirmar tu correo y estrenar tu isla. Vale 24 horas.\n\n" . enlace($uid, 'verificar', 24) . "\n\nSi no has sido tú, no hagas nada.\n");
+    enviar($email, 'Confirma tu isla en Sangar Cosmos', "Hola:\n\nAbre este enlace y escribe la contraseña que elegiste para confirmar tu correo y estrenar tu isla. Vale 24 horas.\n\n" . enlace($uid, 'verificar', 24) . "\n\nSi no has sido tú, no hagas nada.\n");
+}
+
+/** Abre la sesión de una cuenta con el correo confirmado y la contraseña ya comprobada. */
+function dejar_pasar($uid)
+{
+    $u = q('SELECT u.id, u.email, u.suspendida, i.nombre, i.forma, i.cielo, i.publica, i.direccion, i.vetada FROM cosmos_usuarios u JOIN cosmos_islas i ON i.usuario_id = u.id WHERE u.id = ?', [$uid])->fetch();
+    if ($u['suspendida']) throw new Fallo(403, 'suspendida', 'Tu cuenta está suspendida. Escribe a ' . ajuste('correo_de') . ' si crees que es un error.');
+    cerrar_sesion(); abrir_sesion((int) $uid);
+    q('UPDATE cosmos_usuarios SET visto = ? WHERE id = ?', [ahora(), $uid]); anotar('entrada', $uid);
+    return ['usuario' => ficha($u)];
 }
 
 $rutas = [
     'yo' => function () {
-        $r = ajuste('registro');
-        return ['usuario' => ficha(usuario()), 'registro' => in_array($r, ['abierto', 'invitacion'], true) ? $r : 'cerrado'];
+        if ($u = usuario()) q('UPDATE cosmos_usuarios SET visto = ? WHERE id = ? AND (visto IS NULL OR visto < ?)', [ahora(), $u['id'], ahora(-3600)]);
+        return ['usuario' => ficha($u), 'registro' => modo_registro()];
     },
 
     'registro' => function () {
-        $modo = ajuste('registro');
-        if ($modo !== 'abierto' && $modo !== 'invitacion') throw new Fallo(403, 'cerrado', 'Ahora mismo no se admiten cuentas nuevas.');
+        $modo = modo_registro(); $codigo = ajuste_vivo('codigo_invitacion');
+        if ($modo === 'cerrado') throw new Fallo(403, 'cerrado', 'Ahora mismo no se admiten cuentas nuevas.');
         freno('registro-ip', ip(), 10, 60);
-        if ($modo === 'invitacion' && ((string) ajuste('codigo_invitacion') === '' || !hash_equals((string) ajuste('codigo_invitacion'), texto('invitacion', 100)))) throw new Fallo(403, 'invitacion', 'Ese código de invitación no es correcto.');
+        if ($modo === 'invitacion' && ($codigo === '' || !hash_equals($codigo, texto('invitacion', 100)))) throw new Fallo(403, 'invitacion', 'Ese código de invitación no es correcto.');
         $email = correo(); $hash = password_hash(clave_nueva(), PASSWORD_DEFAULT);
         if (texto('nombre', 40) === '') throw new Fallo(422, 'nombre', 'Ponle un nombre a tu isla.');
         freno('correo', $email, 4, 60);
@@ -68,8 +79,8 @@ $rutas = [
         } else {
             db()->beginTransaction();
             if ($u) { $uid = (int) $u['id']; q('UPDATE cosmos_usuarios SET clave = ? WHERE id = ?', [$hash, $uid]); }
-            else { q('INSERT INTO cosmos_usuarios (email, clave, creado) VALUES (?, ?, ?)', [$email, $hash, ahora()]); $uid = (int) db()->lastInsertId(); }
-            guardar_isla($uid, entrada());
+            else { q('INSERT INTO cosmos_usuarios (email, clave, creado) VALUES (?, ?, ?)', [$email, $hash, ahora()]); $uid = (int) db()->lastInsertId(); $nueva = true; }
+            guardar_isla($uid, entrada()); if (!empty($nueva)) anotar('alta', $uid);
             db()->commit();
             correo_alta($uid, $email);
         }
@@ -77,10 +88,12 @@ $rutas = [
     },
 
     'verificar' => function () {
-        entrada(); $uid = gastar_enlace('verificar');
-        q('UPDATE cosmos_usuarios SET verificado = ? WHERE id = ? AND verificado IS NULL', [ahora(), $uid]);
-        // No abre sesión: quien confirma el correo tiene que saber además la contraseña.
-        return ['ok' => true, 'email' => q('SELECT email FROM cosmos_usuarios WHERE id = ?', [$uid])->fetchColumn()];
+        // Pide la contraseña del alta: si otra persona registró tu correo, pulsar el enlace no le regala la cuenta.
+        $c = entrada()['clave'] ?? ''; $uid = duenio_enlace('verificar'); freno('verificar', $uid, 8, 15);
+        if (!is_string($c) || !password_verify($c, (string) q('SELECT clave FROM cosmos_usuarios WHERE id = ?', [$uid])->fetchColumn())) throw new Fallo(401, 'credenciales', 'Esa no es la contraseña con la que se creó la cuenta.');
+        gastar_enlace('verificar');
+        if (q('UPDATE cosmos_usuarios SET verificado = ? WHERE id = ? AND verificado IS NULL', [ahora(), $uid])->rowCount()) anotar('confirmada', $uid);
+        return dejar_pasar($uid);
     },
 
     'entrar' => function () {
@@ -96,9 +109,7 @@ $rutas = [
         }
         if (password_needs_rehash($u['clave'], PASSWORD_DEFAULT)) q('UPDATE cosmos_usuarios SET clave = ? WHERE id = ?', [password_hash($c, PASSWORD_DEFAULT), $u['id']]);
         q('DELETE FROM cosmos_intentos WHERE llave = ?', [llave('entrar', ip() . '|' . $email)]);
-        cerrar_sesion(); abrir_sesion((int) $u['id']);
-        $i = q('SELECT nombre, forma, cielo, publica, direccion FROM cosmos_islas WHERE usuario_id = ?', [$u['id']])->fetch();
-        return ['usuario' => ficha($i + ['id' => $u['id'], 'email' => $email])];
+        return dejar_pasar((int) $u['id']);
     },
 
     'salir' => function () { entrada(); cerrar_sesion(); return ['ok' => true]; },
@@ -115,6 +126,7 @@ $rutas = [
         $c = clave_nueva(); $uid = gastar_enlace('clave');
         q('UPDATE cosmos_usuarios SET clave = ?, verificado = COALESCE(verificado, ?) WHERE id = ?', [password_hash($c, PASSWORD_DEFAULT), ahora(), $uid]);
         q('DELETE FROM cosmos_sesiones WHERE usuario_id = ?', [$uid]); // se cierran todas las sesiones abiertas
+        anotar('clave', $uid);
         return ['ok' => true, 'email' => q('SELECT email FROM cosmos_usuarios WHERE id = ?', [$uid])->fetchColumn()];
     },
 
@@ -123,18 +135,20 @@ $rutas = [
     /** Abre o cierra la isla a las visitas. Al cerrarla conserva su dirección por si vuelve. */
     'publicar' => function () {
         $d = entrada(); $u = exigir_usuario(); $si = ($d['publica'] ?? null) === true; $dir = $si ? texto('direccion', 60) : (string) $u['direccion'];
+        if ($si && $u['vetada']) throw new Fallo(403, 'vetada', 'La administración ha cerrado tu isla a las visitas. Escribe a ' . ajuste('correo_de') . '.');
         if ($si && !preg_match('/^(?=.{3,40}$)[a-z0-9]+(-[a-z0-9]+)*$/D', $dir)) throw new Fallo(422, 'direccion', 'La dirección lleva de 3 a 40 letras sin acentos, números o guiones.');
         try { q('UPDATE cosmos_islas SET publica = ?, direccion = ? WHERE usuario_id = ?', [$si ? 1 : 0, $dir === '' ? null : $dir, $u['id']]); }
         catch (PDOException $e) { if ($e->getCode() === '23000') throw new Fallo(409, 'ocupada', 'Esa dirección ya la usa otra isla. Prueba con otra.'); throw $e; }
+        if ($si !== (bool) $u['publica']) anotar($si ? 'publicada' : 'cerrada', $u['id']);
         return ['isla' => ['publica' => $si, 'direccion' => $dir]];
     },
 
     /** Lo que ve cualquiera, con o sin cuenta: isla pública y sin los recursos «Solo para mí». */
     'visita' => function () {
         $dir = $_GET['isla'] ?? '';
-        $i = q('SELECT usuario_id, nombre, forma, cielo FROM cosmos_islas WHERE direccion = ? AND publica = 1', [is_string($dir) && preg_match('/^[a-z0-9-]{3,40}$/D', $dir) ? $dir : ''])->fetch();
+        $i = q('SELECT i.usuario_id, i.nombre, i.forma, i.cielo FROM cosmos_islas i JOIN cosmos_usuarios u ON u.id = i.usuario_id WHERE i.direccion = ? AND i.publica = 1 AND u.suspendida IS NULL', [is_string($dir) && preg_match('/^[a-z0-9-]{3,40}$/D', $dir) ? $dir : ''])->fetch();
         if (!$i) throw new Fallo(404, 'no-existe', 'Esa isla no existe o ya no es pública.');
-        $f = q('SELECT id, titulo, nota, grupo, enlace, recurso, imagen_id, creado FROM cosmos_recursos WHERE usuario_id = ? AND oculto = 0 ORDER BY creado, id', [$i['usuario_id']])->fetchAll();
+        $f = q('SELECT id, titulo, nota, grupo, enlace, recurso, imagen_id, creado FROM cosmos_recursos WHERE usuario_id = ? AND oculto = 0 AND retirado = 0 ORDER BY creado, id', [$i['usuario_id']])->fetchAll();
         $u = usuario();
         return ['isla' => ['nombre' => $i['nombre'], 'forma' => $i['forma'], 'cielo' => $i['cielo'], 'mia' => $u && (int) $u['id'] === (int) $i['usuario_id']], 'recursos' => array_map(function ($r) { return recurso($r, false); }, $f)];
     },
@@ -142,14 +156,14 @@ $rutas = [
     'borrar-cuenta' => function () {
         $c = entrada()['clave'] ?? ''; $u = exigir_usuario(); freno('borrar', $u['id'], 8, 15);
         if (!is_string($c) || !password_verify($c, $u['clave'])) throw new Fallo(403, 'credenciales', 'La contraseña no es correcta.');
-        q('DELETE FROM cosmos_usuarios WHERE id = ?', [$u['id']]); // lo demás cae en cascada
+        borrar_cuenta($u['id']); anotar('borrada', null);
         galleta('', 1);
         return ['ok' => true];
     },
 
     'recursos' => function () {
         $u = exigir_usuario();
-        $f = q('SELECT id, cliente, titulo, nota, grupo, enlace, recurso, imagen_id, creado, oculto FROM cosmos_recursos WHERE usuario_id = ? ORDER BY creado, id', [$u['id']])->fetchAll();
+        $f = q('SELECT id, cliente, titulo, nota, grupo, enlace, recurso, imagen_id, creado, oculto, retirado FROM cosmos_recursos WHERE usuario_id = ? ORDER BY creado, id', [$u['id']])->fetchAll();
         return ['recursos' => array_map(function ($r) {
             return recurso($r, true);
         }, $f)];
@@ -176,10 +190,11 @@ $rutas = [
         if (!$fila) throw new Fallo(404, 'no-existe', 'Ese recurso ya no está en tu isla.');
         if (array_key_exists('image', $d)) {
             $nueva = $d['image'] === '' ? null : imagen($d['image']);
+            if ($nueva && strlen($nueva[1]) + (int) q('SELECT COALESCE(SUM(peso), 0) FROM cosmos_imagenes WHERE usuario_id = ? AND id <> ?', [$uid, (string) $fila['imagen_id']])->fetchColumn() > MAX_FOTOS) $nueva = null;
             if ($d['image'] !== '' && !$nueva) $perdida = true;
             else {
                 $c['imagen_id'] = null;
-                if ($nueva) { $c['imagen_id'] = bin2hex(random_bytes(16)); q('INSERT INTO cosmos_imagenes (id, usuario_id, tipo, datos) VALUES (?, ?, ?, ?)', [$c['imagen_id'], $uid, $nueva[0], $nueva[1]]); }
+                if ($nueva) { $c['imagen_id'] = bin2hex(random_bytes(16)); q('INSERT INTO cosmos_imagenes (id, usuario_id, tipo, datos, peso) VALUES (?, ?, ?, ?, ?)', [$c['imagen_id'], $uid, $nueva[0], $nueva[1], strlen($nueva[1])]); }
                 if ($fila['imagen_id']) q('DELETE FROM cosmos_imagenes WHERE id = ? AND usuario_id = ?', [$fila['imagen_id'], $uid]);
             }
         }
@@ -198,13 +213,14 @@ $rutas = [
 
     'imagen' => function () {
         $u = usuario(); $id = $_GET['id'] ?? '';
-        // La tuya, o la de un recurso a la vista en una isla pública.
-        $i = q('SELECT m.tipo, m.datos FROM cosmos_imagenes m WHERE m.id = ? AND (m.usuario_id = ? OR EXISTS (SELECT 1 FROM cosmos_recursos r JOIN cosmos_islas s ON s.usuario_id = r.usuario_id WHERE r.usuario_id = m.usuario_id AND r.imagen_id = m.id AND r.oculto = 0 AND s.publica = 1))', [is_string($id) ? $id : '', $u ? $u['id'] : 0])->fetch();
+        // La tuya, o la de un recurso a la vista en una isla pública. Quien administra ve también las retiradas.
+        $todo = $u && es_admin($u['email']) ? '' : ' AND r.retirado = 0 AND d.suspendida IS NULL';
+        $i = q('SELECT m.tipo, m.datos FROM cosmos_imagenes m WHERE m.id = ? AND (m.usuario_id = ? OR EXISTS (SELECT 1 FROM cosmos_recursos r JOIN cosmos_islas s ON s.usuario_id = r.usuario_id JOIN cosmos_usuarios d ON d.id = r.usuario_id WHERE r.usuario_id = m.usuario_id AND r.imagen_id = m.id AND r.oculto = 0 AND s.publica = 1' . $todo . '))', [is_string($id) ? $id : '', $u ? $u['id'] : 0])->fetch();
         if (!$i) throw new Fallo(404, 'no-existe', 'Esa imagen no está.');
         header('Content-Type: ' . $i['tipo']); header("Content-Security-Policy: default-src 'none'"); echo $i['datos'];
         return null;
     },
-];
+] + require __DIR__ . '/admin.php';
 
 ini_set('display_errors', '0');
 header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff');
@@ -218,5 +234,6 @@ try {
 } catch (Throwable $e) {
     try { if (db()->inTransaction()) db()->rollBack(); } catch (Throwable $x) { /* sin base */ }
     if ($e instanceof Fallo) responder(['error' => $e->codigo, 'mensaje' => $e->getMessage()], $e->estado);
+    elseif ($e instanceof PDOException && in_array($e->getCode(), ['42S02', '42S22'], true)) { error_log('Cosmos: ' . $e->getMessage()); responder(['error' => 'sin-esquema', 'mensaje' => 'La base de datos no está al día. Importa el archivo api/schema que falte.'], 503); }
     else { error_log('Cosmos: ' . $e->getMessage() . ' en ' . basename($e->getFile()) . ':' . $e->getLine()); responder(['error' => 'servidor', 'mensaje' => 'Algo ha fallado en el servidor. Prueba dentro de un rato.'], 500); }
 }

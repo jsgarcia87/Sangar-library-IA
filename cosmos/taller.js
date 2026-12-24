@@ -29,6 +29,7 @@ const FIELD = {
 const DOORS = {
   entrar: { title: 'Entra en tu isla', fields: () => ['email', 'actual'], go: 'Entrar', wait: 'Entrando…', links: () => [signup !== 'cerrado' && ['registro', 'Crear mi isla'], ['olvido', 'He olvidado la contraseña']] },
   registro: { title: 'Crea tu isla', fields: () => ['nombre', 'email', 'nueva', signup === 'invitacion' && 'invitacion'], go: 'Crear mi isla', wait: 'Creando…', links: () => [['entrar', 'Ya tengo una']] },
+  verificar: { title: 'Confirma tu correo', fields: () => ['actual'], go: 'Confirmar y entrar', wait: 'Confirmando…', links: () => [['olvido', 'He olvidado la contraseña'], ['entrar', 'Pedir otro enlace']] },
   olvido: { title: 'Cambia la contraseña', fields: () => ['email'], go: 'Enviarme un enlace', wait: 'Enviando…', links: () => [['entrar', 'Volver a entrar']] },
   clave: { title: 'Elige otra contraseña', fields: () => ['nueva'], go: 'Cambiar contraseña', wait: 'Cambiando…', links: () => [] }
 };
@@ -46,7 +47,7 @@ export function openDoor(mode, { email = '', note = '', token = '' } = {}) {
   note && el('p', { class: 'form__ref' }, note),
   m.fields().filter(Boolean).map((f) => { const [label, props, hint] = FIELD[f](email); return el('label', {}, label, el('input', { ...props, 'data-name': label.toLowerCase() }), hint && el('small', {}, hint)); }),
   error,
-  el('div', { class: 'form__foot form__foot--split' }, el('div', { class: 'form__links' }, m.links().filter(Boolean).map(([to, t]) => el('button', { type: 'button', class: 'link', onclick: () => openDoor(to, { email: form.elements.email?.value || '' }) }, t))), submit));
+  el('div', { class: 'form__foot form__foot--split' }, el('div', { class: 'form__links' }, m.links().filter(Boolean).map(([to, t]) => el('button', { type: 'button', class: 'link', onclick: () => openDoor(to, { email: form.elements.email?.value || '', note: mode === 'verificar' && to === 'entrar' ? 'Entra con tu contraseña y te mandamos un enlace nuevo.' : '' }) }, t))), submit));
   const fail = (t) => { error.textContent = t; error.hidden = false; };
   d.replaceChildren(form); if (!d.open) d.showModal();
   ([...form.elements].find((i) => i.tagName === 'INPUT' && !i.value) || submit).focus();
@@ -56,8 +57,9 @@ function tell(title, text) {
   d.replaceChildren(el('div', { class: 'form' }, el('div', { class: 'form__head' }, el('h2', { id: 'account-title' }, title)), el('p', {}, text), el('div', { class: 'form__foot' }, ok))); if (!d.open) d.showModal(); ok.focus();
 }
 const knock = {
+  async verificar(v, token) { const { usuario } = await api('verificar', { ...v, token }); $('account').close(); setUser(usuario); on.enter(usuario); },
   async entrar(v) { const { usuario } = await api('entrar', v); $('account').close(); setUser(usuario); on.enter(usuario); },
-  async registro(v) { await api('registro', v); tell('Mira tu correo', `Hemos enviado un enlace a ${v.email.trim()}. Ábrelo para estrenar tu isla. Si no llega, mira en spam.`); },
+  async registro(v) { await api('registro', v); tell('Mira tu correo', `Hemos enviado un enlace a ${v.email.trim()}. Ábrelo y escribe tu contraseña para estrenar tu isla. Si no llega, mira en spam.`); },
   async olvido(v) { await api('olvido', v); tell('Mira tu correo', `Si ${v.email.trim()} tiene una isla, le hemos enviado un enlace para cambiar la contraseña. Vale una hora.`); },
   async clave(v, token) { const { email } = await api('clave', { ...v, token }); openDoor('entrar', { email, note: 'Contraseña cambiada. Ya puedes entrar con ella.' }); }
 };
@@ -66,8 +68,7 @@ const knock = {
 export function doorway() {
   const m = /^#cuenta\/(verificar|clave)\/([0-9a-f]{64})$/.exec(location.hash); if (!m) return false;
   history.replaceState(null, '', location.pathname + location.search); // el enlace no se queda en el historial
-  if (m[1] === 'clave') openDoor('clave', { token: m[2] });
-  else api('verificar', { token: m[2] }).then(({ email }) => openDoor('entrar', { email, note: 'Correo confirmado. Entra para estrenar tu isla.' }), (e) => openDoor('entrar', { note: `${e.message} Si entras con tu contraseña, te mandamos uno nuevo.` }));
+  openDoor(m[1], { token: m[2], note: m[1] === 'verificar' ? 'Escribe la contraseña que elegiste al crear la isla.' : '' });
   return true;
 }
 
@@ -103,7 +104,7 @@ export function openWorkshop() {
     el('div', { class: 'detail__nav' }, el('span', {}, 'Los cambios se ven al momento'), el('button', { type: 'button', class: 'icon', 'aria-label': 'Cerrar', onclick: closeWorkshop }, icon(X))),
     el('h2', {}, 'Mi isla'), form,
     el('section', { class: 'field' }, el('h3', {}, 'Compartir'), share()),
-    el('section', { class: 'field' }, el('h3', {}, 'Cuenta'), el('p', {}, user.email), el('div', { class: 'detail__actions' }, leave, el('button', { type: 'button', class: 'ghost', onclick: () => { bye.hidden = !bye.hidden; if (!bye.hidden) bye.elements.clave.focus(); } }, 'Borrar cuenta')), bye));
+    el('section', { class: 'field' }, el('h3', {}, 'Cuenta'), el('p', {}, user.email), el('div', { class: 'detail__actions' }, user.admin && el('a', { class: 'ghost', href: 'admin.html' }, 'Administrar'), leave, el('button', { type: 'button', class: 'ghost', onclick: () => { bye.hidden = !bye.hidden; if (!bye.hidden) bye.elements.clave.focus(); } }, 'Borrar cuenta')), bye));
   p.hidden = false; p.scrollTop = 0; on.panel(); p.focus({ preventScroll: true });
 }
 const linkTo = (d) => `${location.origin}${location.pathname}?isla=${d}`;
@@ -130,7 +131,8 @@ function share(editing = false) {
       el('label', {}, 'Dirección', el('input', { name: 'direccion', type: 'text', maxLength: 60, autocomplete: 'off', spellcheck: false, autocapitalize: 'none', value: direccion || slug(user.isla.nombre).slice(0, 40).replace(/-$/, '') })), error,
       el('div', { class: 'detail__actions' }, go, el('button', { type: 'button', class: 'ghost', onclick: () => again(false) }, 'Cancelar')));
     box.append(form);
-  } else box.append(el('p', {}, 'Ahora solo la ves tú.'), el('button', { type: 'button', class: 'ghost', onclick: () => again(true) }, 'Hacerla pública'));
+  } else if (user.isla.vetada) box.append(el('p', {}, 'La administración ha cerrado tu isla a las visitas. Tú la sigues usando igual.'));
+  else box.append(el('p', {}, 'Ahora solo la ves tú.'), el('button', { type: 'button', class: 'ghost', onclick: () => again(true) }, 'Hacerla pública'));
   return box;
 }
 

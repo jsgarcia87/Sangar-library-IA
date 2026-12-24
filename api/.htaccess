@@ -1,4 +1,4 @@
-<FilesMatch "^(config(\.example)?\.php|lib\.php|schema\.sql)$">
+<FilesMatch "^(config(\.example)?\.php|lib\.php|admin\.php|schema(-\d+)?\.sql)$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>

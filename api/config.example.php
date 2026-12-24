@@ -15,6 +15,10 @@ return [
     // Quién firma los correos. Usa una cuenta que exista en tu dominio o acabarán en spam.
     'correo_de' => 'hola@ejemplo.com',
 
+    // Correos de quien administra. Con su cuenta de siempre entran en admin.html.
+    'admins' => [],
+
+    // Estos dos son el punto de partida: lo que cambies en el panel manda sobre ellos.
     // 'invitacion' pide el código de abajo, 'abierto' deja entrar a cualquiera, 'cerrado' no admite altas.
     'registro' => 'invitacion',
     'codigo_invitacion' => '',

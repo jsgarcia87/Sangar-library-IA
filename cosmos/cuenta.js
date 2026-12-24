@@ -22,7 +22,7 @@ export async function whoami() {
   return Promise.race([api('yo').then((d) => ('usuario' in d ? d : null)).catch(() => null), slow]);
 }
 
-const toRow = (r) => ({ nid: r.id, client: r.client, title: r.title, note: r.note, group: r.group, url: r.url, ref: r.ref, at: r.at, hidden: r.hidden, file: r.image ? { key: r.image, file: r.image } : null });
+const toRow = (r) => ({ nid: r.id, client: r.client, title: r.title, note: r.note, group: r.group, url: r.url, ref: r.ref, at: r.at, hidden: r.hidden, removed: r.removed, file: r.image ? { key: r.image, file: r.image } : null });
 /** La isla de otra persona, para mirarla: { isla, recursos } o null si no existe, no es pública o aquí no hay cuentas. */
 export async function visit(address) {
   if (!base) return null;

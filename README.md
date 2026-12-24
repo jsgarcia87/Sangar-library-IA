@@ -168,10 +168,12 @@ Necesita PHP 7.4 o superior con PDO MySQL y, a ser posible, GD. Sin esto el Cosm
 3. Sube la web al hosting, incluidas `api/`, `cosmos/`, `data/`, `docs/` y `public/`.
 4. Abre `cosmos.html`, pulsa *Entrar* → *Crear mi isla* y confirma el correo.
 
+- **Panel de administración:** pon tu correo en `admins` (`api/config.php`), entra con tu cuenta y abre `admin.html`, o *Mi isla* → *Administrar*. Tiene resumen con avisos de configuración, usuarios, contenido público, registro y actividad. De lo privado solo enseña cuánto hay, no qué es.
+- Desde el panel se puede suspender, reactivar o borrar cuentas, cerrar una isla a las visitas, retirar un recurso y cambiar quién puede registrarse. Lo que se cambia ahí manda sobre `config.php`.
 - `registro` decide quién puede darse de alta: `invitacion` (por defecto, pide el código), `abierto` o `cerrado`. No lo pongas en `abierto` sin tener antes una política de privacidad.
-- Si ya habías importado `schema.sql` antes de las islas públicas, importa también `api/schema-2.sql`, una sola vez, y después sube los archivos nuevos.
+- Si ya habías importado `schema.sql` antes de las islas públicas, importa también `api/schema-2.sql`, una sola vez. Si la tenías de antes del panel de administración, importa además `api/schema-3.sql`. Siempre en ese orden y antes de subir los archivos nuevos.
 - Cada isla nace privada. En *Mi isla* → *Compartir* se hace pública con su propia dirección, `cosmos.html?isla=tu-direccion`: la ve cualquiera que la tenga, sin cuenta y sin poder tocar nada. Los recursos marcados «Solo para mí» no se envían a las visitas.
-- Cada isla admite 500 recursos. De las contraseñas y las sesiones solo se guarda el hash.
+- Cada isla admite 500 recursos y 100 MB de fotos. De las contraseñas y las sesiones solo se guarda el hash.
 - Para probar en local: `php -S localhost:3000` en vez de `server.py`, con `url` en `http://localhost:3000` y `correo_archivo` apuntando a un archivo fuera de la web para leer ahí los correos.
 
 ### Directamente en el navegador
@@ -186,11 +188,13 @@ Sangar-library-IA/
 ├── index.html                   # Suite de IA: Generador Vídeo, Hero Frames, Prompts UX/UI, Expresiones, Storyboards y Biblioteca
 ├── components.html              # Galería de Referencias UI y Prompts para Agentes de Código
 ├── cosmos.html / cosmos.css     # Cosmos 3D: página e interfaz
+├── admin.html / admin.css       # Panel de administración
 ├── api/                         # Cuentas e islas: PHP + MySQL (schema.sql, config.example.php)
 ├── cosmos/                      # Código del mundo 3D (módulos ES, sin compilación)
 │   ├── data.js                  # Lee data/*.json y guarda las ideas (localStorage: sangar_cosmos_ideas)
 │   ├── cuenta.js                # Habla con api/: sesión y recursos de cada cuenta
 │   ├── taller.js                # Entrar, crear cuenta y dar forma a la isla
+│   ├── admin.js                 # Panel de administración
 │   ├── dom.js                   # Ayudas mínimas de interfaz
 │   ├── notion.js                # Sincroniza las ideas con Notion (solo en la página publicada en Claude)
 │   ├── islands.js               # Las ocho islas: posición, cielo, colores y arquitectura

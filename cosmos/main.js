@@ -131,7 +131,7 @@ function drawDetail(it) {
   if (it.url) actions.push(el('a', { class: main ? 'ghost' : 'solid', href: it.url, target: '_blank', rel: 'noopener' }, own || it.guest ? 'Abrir enlace' : 'Abrir web'));
   if (src.link && !PREVIEW) actions.push(el('a', { class: 'ghost', href: src.link[0] }, src.link[1]));
   if (own) {
-    if (own.hidden) it = { ...it, tags: ['Solo para mí'] };
+    if (own.removed || own.hidden) it = { ...it, tags: [own.removed ? 'La administración lo ha retirado de tu isla pública. Tú lo sigues viendo.' : 'Solo para mí'] };
     const del = el('button', { type: 'button', class: 'ghost', onclick: () => { if (del.dataset.sure) removeIdea(it); else { del.dataset.sure = '1'; del.textContent = '¿Seguro? Borrar'; setTimeout(() => { delete del.dataset.sure; del.textContent = 'Borrar'; }, 3500); } } }, 'Borrar');
     actions.push(el('button', { type: 'button', class: 'ghost', onclick: () => openIdea(own) }, 'Editar'), del);
     if (own.nid && cloud?.linkOf) actions.push(el('a', { class: 'ghost', href: cloud.linkOf(own.nid), target: '_blank', rel: 'noopener' }, 'Abrir en Notion'));
@@ -250,7 +250,7 @@ function removeIdea(it) {
   go(pathOf('ideas', groups.ideas.some((g) => g.slug === at.group) ? at.group : null));
 }
 function backup() {
-  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: 'sangar-cosmos', ideas: ideas.list.map(({ nid, img, dirty, tried, file, ...x }) => x) }, null, 2)], { type: 'application/json' })), download: `ideas-cosmos-${new Date().toISOString().slice(0, 10)}.json` });
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ app: 'sangar-cosmos', ideas: ideas.list.map(({ nid, img, dirty, tried, file, removed, ...x }) => x) }, null, 2)], { type: 'application/json' })), download: `ideas-cosmos-${new Date().toISOString().slice(0, 10)}.json` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 async function restore(file) {
@@ -341,7 +341,7 @@ const household = {
   dress(isla) { who.usuario = { ...who.usuario, isla: { ...who.usuario.isla, ...isla, nombre: isla.nombre || who.usuario.isla.nombre } }; speak(who.usuario); world.rebuild('ideas'); repaint(); },
   visit() { if (at.island !== 'ideas' || at.item) go('#ideas'); },
   panel: placePanel,
-  count: () => ({ seen: ideas.list.filter((x) => !x.hidden).length, hidden: ideas.list.filter((x) => x.hidden).length }),
+  count: () => ({ seen: ideas.list.filter((x) => !x.hidden && !x.removed).length, hidden: ideas.list.filter((x) => x.hidden).length }),
   shared(isla) { who.usuario = { ...who.usuario, isla: { ...who.usuario.isla, ...isla } }; },
   touring: () => !!guest, copy
 };
