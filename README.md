@@ -176,6 +176,13 @@ Necesita PHP 7.4 o superior con PDO MySQL y, a ser posible, GD. Sin esto el Cosm
 - Cada isla admite 500 recursos y 100 MB de fotos. De las contraseñas y las sesiones solo se guarda el hash.
 - Para probar en local: `php -S localhost:3000` en vez de `server.py`, con `url` en `http://localhost:3000` y `correo_archivo` apuntando a un archivo fuera de la web para leer ahí los correos.
 
+### Cosmos 3D como servicio (subdominio)
+`python3 scripts/build_servicio.py --url https://cosmos.sangar.studio` deja en `dist/` una carpeta y un zip listos para subir. Lleva solo la página de las islas (como portada), el panel y la API; la biblioteca se queda fuera.
+
+- Cada persona empieza únicamente con su isla: sin mapa y sin las otras siete. Lo decide `data-solo` en la etiqueta `<html>`.
+- Sin cuenta se puede probar: lo guardado vive en el navegador y, al crear la cuenta, se ofrece llevarlo a la isla.
+- Los pasos de instalación van en `LEEME.txt`, dentro del paquete. Para actualizar, vuelve a generarlo y sube los archivos encima sin borrar `api/config.php`.
+
 ### Directamente en el navegador
 También puedes abrir `index.html` o `components.html` directamente desde el explorador de archivos: `app.js`, `components.js` y `shell.js` incluyen datos e iconos de respaldo para funcionar de forma autónoma sin servidor ni conexión a internet.
 

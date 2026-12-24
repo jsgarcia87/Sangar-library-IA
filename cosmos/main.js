@@ -3,7 +3,7 @@
  * La dirección manda: #isla, #isla/grupo y #isla/grupo/recurso.
  */
 import { World } from './world.js';
-import { WORLD, dress } from './islands.js';
+import { WORLD, dress, alone } from './islands.js';
 import { $, el, icon, toast } from './dom.js';
 import { paintThumb } from './sheets.js';
 import { ISLANDS, loadLibrary, groupsOf, ideas, ideaItems, guestItems, newId, safeUrl, slug, fold } from './data.js';
@@ -12,7 +12,10 @@ import { whoami, account, visit, download } from './cuenta.js';
 import { setupAccount, openDoor, doorway, closeWorkshop, workshopOpen } from './taller.js';
 
 const plural = (n, [one, many]) => `${n} ${n === 1 ? one : many}`;
-const META = Object.fromEntries(ISLANDS.map((i) => [i.id, i]));
+/** En el servicio (scripts/build_servicio.py) cada persona tiene solo su isla: sin biblioteca, sin mapa y sin las otras siete. */
+const SOLO = 'solo' in document.documentElement.dataset;
+const PLACES = SOLO ? ISLANDS.filter((i) => i.id === 'ideas') : ISLANDS;
+const META = Object.fromEntries(PLACES.map((i) => [i.id, i]));
 const ALL = 'todo';
 /** La vista previa publicada va sin las otras páginas del repo, los vídeos ni las descargas. */
 const PREVIEW = 'preview' in document.documentElement.dataset;
@@ -44,7 +47,7 @@ const go = (hash) => { if (location.hash === hash || (hash === '#' && !location.
 function route() {
   if (who) doorway();
   let parts = []; try { parts = location.hash.slice(1).split('/').map(decodeURIComponent); } catch { /* dirección rota: al mapa */ }
-  let [island, group, id] = parts; if (!META[island]) island = null;
+  let [island, group, id] = parts; if (!META[island]) island = SOLO ? 'ideas' : null;
   const gs = island ? groups[island] : [];
   let g = gs.find((x) => x.slug === group); const total = island ? lib[island].length : 0;
   let item = id && island ? byUid.get(`${island}:${id}`) : null;
@@ -65,13 +68,13 @@ function route() {
   document.title = `${item ? `${item.title} · ` : ''}${island ? `${META[island].name} — ` : ''}Sangar Cosmos`;
 }
 
-const up = () => { if (at.item) go(pathOf(at.island, at.group || (groups[at.island].length > 1 ? null : ALL))); else if (at.group) go(pathOf(at.island)); else if (at.island) go('#'); };
+const up = () => { if (at.item) go(pathOf(at.island, at.group || (groups[at.island].length > 1 ? null : ALL))); else if (at.group) go(pathOf(at.island)); else if (at.island && !SOLO) go('#'); };
 
 /* ---------- mapa y pie ---------- */
 
 const labels = {};
 function drawLabels() {
-  for (const m of ISLANDS) {
+  for (const m of PLACES) {
     const n = lib[m.id]?.length || 0;
     if (!labels[m.id]) { labels[m.id] = el('button', { type: 'button', class: 'label', onclick: () => go(pathOf(m.id)), onpointerenter: () => hot(m.id), onpointerleave: () => hot(null) }); $('labels').append(labels[m.id]); }
     labels[m.id].replaceChildren(el('b', {}, m.name), el('small', {}, n ? plural(n, m.unit) : 'Empieza aquí')); labels[m.id].half = 0;
@@ -82,7 +85,7 @@ const hot = (id) => { for (const k in labels) labels[k].classList.toggle('is-hot
 function drawCrumbs(g) {
   const c = $('crumbs'); if (!at.island) { c.replaceChildren(el('span', {}, 'Cosmos')); return; }
   const m = META[at.island];
-  c.replaceChildren(el('button', { type: 'button', onclick: () => go('#') }, 'Cosmos'), el('i', {}, '/'),
+  c.replaceChildren(...(SOLO ? [] : [el('button', { type: 'button', onclick: () => go('#') }, 'Cosmos'), el('i', {}, '/')]),
     ...(g ? [el('button', { type: 'button', onclick: () => go(pathOf(m.id)) }, m.name), el('i', {}, '/'), el('span', { 'aria-current': 'page' }, g.name)] : [el('span', {}, m.name)]));
 }
 
@@ -95,10 +98,10 @@ function drawPlace(g) {
   const links = [];
   if (total) links.push(el('button', { type: 'button', class: 'link', onclick: () => openSearch(true) }, 'Ver como lista'));
   if (m.home && !PREVIEW) links.push(el('a', { class: 'link', href: m.home[0] }, m.home[1]));
-  if (m.id === 'ideas' && guest) links.push(el('button', { type: 'button', class: 'link', onclick: () => copy(location.origin + location.pathname + location.search) }, 'Copiar enlace')); else if (m.id === 'ideas') { links.push(...cloudLinks()); if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
+  if (m.id === 'ideas' && guest) links.push(el('button', { type: 'button', class: 'link', onclick: () => copy(location.origin + location.pathname + location.search) }, 'Copiar enlace'), SOLO && !who?.usuario && joinLink()); else if (m.id === 'ideas') { links.push(...cloudLinks()); if (total && !PREVIEW) links.push(el('button', { type: 'button', class: 'link', onclick: backup }, 'Descargar copia')); links.push(el('button', { type: 'button', class: 'link', onclick: () => $('backup-file').click() }, 'Cargar copia')); }
   const chip = (label, n, on, hash) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(on), onclick: () => go(hash) }, label, el('span', {}, String(n)));
   p.replaceChildren(...[
-    el('div', { class: 'place__top' }, el('div', {}, el('h1', {}, g ? g.name : m.name), el('p', { class: 'place__line' }, empty ? guest ? 'Aún no hay nada a la vista en esta isla.' : 'Aún está vacía. Añade lo primero, o guarda aquí cualquier recurso de las otras islas.' : g ? plural(g.items.length, m.unit) : `${plural(total, m.unit)}. ${m.line}`)), el('div', { class: 'place__links' }, links)),
+    el('div', { class: 'place__top' }, el('div', {}, el('h1', {}, g ? g.name : m.name), el('p', { class: 'place__line' }, empty ? guest ? 'Aún no hay nada a la vista en esta isla.' : SOLO ? `Aún está vacía. ${who?.usuario ? 'Guarda aquí enlaces, notas e imágenes: cada recurso abre una rosa.' : 'Pruébala: guarda un enlace, una nota o una imagen.'}` : 'Aún está vacía. Añade lo primero, o guarda aquí cualquier recurso de las otras islas.' : g ? plural(g.items.length, m.unit) : `${plural(total, m.unit)}. ${m.line}`)), el('div', { class: 'place__links' }, links)),
     gs.length > 1 && el('div', { class: 'chips', role: 'group', 'aria-label': 'Grupos' }, total <= ALL_LIMIT && chip('Todo', total, !g, pathOf(m.id)), gs.map((x) => chip(x.name, x.items.length, x === g, pathOf(m.id, x.slug))))
   ].filter(Boolean));
   const row = p.querySelector('.chips'); if (row) { row.scrollLeft = scroll || 0; const on = row.querySelector('[aria-pressed="true"]'); if (on) { const a = on.offsetLeft - row.offsetLeft; if (a < row.scrollLeft || a + on.offsetWidth > row.scrollLeft + row.clientWidth - 40) row.scrollLeft = a - 40; } row.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) row.scrollLeft += e.deltaY; }, { passive: true }); }
@@ -180,6 +183,7 @@ function moveTip([x, y] = [0, 0]) { const t = $('tip'); if (t.hidden) return; t.
 /* ---------- buscar y listar ---------- */
 
 let found = [], cursor = 0, scoped = null;
+const EVERYWHERE = SOLO ? 'Buscar en toda la isla' : 'Buscar en todo el Cosmos';
 function openSearch(scope) {
   scoped = scope && at.island ? { island: at.island, group: at.group } : null;
   $('search').showModal(); const i = $('search-input'); i.value = ''; i.focus(); search();
@@ -187,14 +191,14 @@ function openSearch(scope) {
 function search() {
   const q = fold($('search-input').value).split(/\s+/).filter(Boolean), chip = $('search-scope');
   const gName = scoped?.group && groups[scoped.island].find((g) => g.slug === scoped.group)?.name;
-  chip.hidden = !scoped; if (scoped) chip.replaceChildren(gName || META[scoped.island].name, icon('M7 7l10 10M17 7 7 17')); chip.setAttribute('aria-label', 'Buscar en todo el Cosmos');
-  $('search-input').placeholder = scoped ? 'Filtrar la lista' : 'Buscar en todo el Cosmos';
+  chip.hidden = !scoped; if (scoped) chip.replaceChildren(gName || META[scoped.island].name, icon('M7 7l10 10M17 7 7 17')); chip.setAttribute('aria-label', EVERYWHERE);
+  $('search-input').placeholder = scoped ? 'Filtrar la lista' : EVERYWHERE;
   let pool = scoped ? lib[scoped.island] : [...byUid.values()]; if (gName) pool = pool.filter((x) => x.group === gName);
   if (q.length) pool = pool.map((it) => { it.hay ||= [fold(it.title), fold([it.group, it.sub, META[it.island].name, ...(it.tags || [])].join(' ')), fold(it.desc)]; let s = 0; for (const w of q) { const k = it.hay[0].startsWith(w) ? 6 : it.hay[0].includes(w) ? 4 : it.hay[1].includes(w) ? 2 : it.hay[2].includes(w) ? 1 : 0; if (!k) return null; s += k; } return [s, it]; }).filter(Boolean).sort((a, b) => b[0] - a[0]).map((x) => x[1]);
   found = q.length || scoped ? pool : []; cursor = 0;
   const list = $('search-list'); list.scrollTop = 0;
-  if (!found.length) { list.replaceChildren(el('li', {}, el('p', {}, q.length ? 'Nada con esas palabras. Prueba con menos, o busca en todo el Cosmos.' : `${byUid.size} recursos. Busca por nombre, categoría o descripción.`))); return; }
-  list.replaceChildren(...found.slice(0, 160).map((it, i) => { const cv = el('canvas', { width: 128, height: 80 }); return el('li', {}, el('button', { type: 'button', 'aria-current': String(i === 0), onclick: () => pick(it) }, cv, el('span', {}, el('b', {}, it.title), el('small', {}, `${scoped ? '' : `${META[it.island].name}, `}${it.group}`)))); }));
+  if (!found.length) { list.replaceChildren(el('li', {}, el('p', {}, q.length ? `Nada con esas palabras. Prueba con menos${SOLO ? '' : ', o busca en todo el Cosmos'}.` : `${plural(byUid.size, ['recurso', 'recursos'])}. Busca por nombre, categoría o descripción.`))); return; }
+  list.replaceChildren(...found.slice(0, 160).map((it, i) => { const cv = el('canvas', { width: 128, height: 80 }); return el('li', {}, el('button', { type: 'button', 'aria-current': String(i === 0), onclick: () => pick(it) }, cv, el('span', {}, el('b', {}, it.title), el('small', {}, `${scoped || SOLO ? '' : `${META[it.island].name}, `}${it.group}`)))); }));
   // las miniaturas se pintan cuando asoman
   thumbs?.disconnect(); thumbs = new IntersectionObserver((es) => es.forEach((e) => { if (!e.isIntersecting) return; thumbs.unobserve(e.target); const it = found[[...list.children].indexOf(e.target.closest('li'))]; if (it) paintThumb(e.target.getContext('2d'), it, 0, 0, 128, 80); }), { root: list, rootMargin: '120px' });
   list.querySelectorAll('canvas').forEach((c) => thumbs.observe(c));
@@ -267,14 +271,16 @@ async function restore(file) {
 let cloud = null, line = Promise.resolve(), busy = 0, trouble = null, lastPull = 0;
 const queue = (job) => { busy++; redrawCloud(); line = line.then(job).then(() => { trouble = null; }, (e) => { console.warn('Sincronizar', e); trouble = e; if (cloud && (guest || (narrow.matches && document.body.classList.contains('has-detail')))) toast(cloud.explain(e)); }).finally(() => { busy--; redrawCloud(); }); return line; };
 
+const joinLink = () => el('button', { type: 'button', class: 'link', onclick: () => openDoor(who?.registro === 'cerrado' ? 'entrar' : 'registro') }, who?.registro === 'cerrado' ? 'Entrar' : 'Crear mi isla');
 function cloudLinks() {
+  if (!cloud && who && SOLO) return [joinLink()];
   if (!cloud) return who && ideas.list.length ? [el('span', { class: 'cloud' }, 'Solo en este navegador.'), el('button', { type: 'button', class: 'link', onclick: () => openDoor('entrar') }, 'Entrar para no perderlas')] : [];
   const n = ideas.pending().length, loose = who ? ideas.strays().length : 0, wait = n ? ` ${n === 1 ? 'Queda 1' : `Quedan ${n}`} por subir.` : '';
   if (busy) return [el('span', { class: 'cloud' }, cloud.words.busy)];
   if (trouble?.code === 'sesion') return [el('span', { class: 'cloud cloud--bad' }, trouble.message + wait), el('button', { type: 'button', class: 'link', onclick: () => openDoor('entrar', { email: who.usuario?.email }) }, 'Entrar')];
   if (trouble) return [el('span', { class: 'cloud cloud--bad' }, cloud.explain(trouble) + wait), el('button', { type: 'button', class: 'link', onclick: sync }, 'Reintentar')];
   if (n) return [el('span', { class: 'cloud' }, wait.trim()), el('button', { type: 'button', class: 'link', onclick: sync }, cloud.words.up)];
-  if (loose) return [el('span', { class: 'cloud' }, `${loose === 1 ? 'Hay 1 idea suelta' : `Hay ${loose} ideas sueltas`} en este navegador, de antes de tener cuenta.`), el('button', { type: 'button', class: 'link', onclick: () => { ideas.adopt(); repaint(); sync(); } }, 'Traer a mi isla')];
+  if (loose) return [el('span', { class: 'cloud' }, `${SOLO ? (loose === 1 ? 'Hay 1 recurso suelto' : `Hay ${loose} recursos sueltos`) : loose === 1 ? 'Hay 1 idea suelta' : `Hay ${loose} ideas sueltas`} en este navegador, de antes de tener cuenta.`), el('button', { type: 'button', class: 'link', onclick: () => { ideas.adopt(); repaint(); sync(); } }, 'Traer a mi isla')];
   return [el('span', { class: 'cloud' }, cloud.words.ok), el('button', { type: 'button', class: 'link', onclick: sync }, 'Actualizar')];
 }
 function redrawCloud() { if (cloud && at.island === 'ideas') drawPlace(groups.ideas.find((g) => g.slug === at.group)); }
@@ -326,8 +332,8 @@ async function startCloud() {
 const OWN_LINE = META.ideas.line, OWN_UNIT = META.ideas.unit;
 let say;
 function speak(user) {
-  say = user ? { add: 'Nuevo recurso', edit: 'Editar recurso', keep: 'Guardar en mi isla', save: 'Guardar recurso', saved: 'Recurso guardado', gone: 'Recurso borrado' } : { add: 'Nueva idea', edit: 'Editar idea', keep: 'Guardar en mis ideas', save: 'Guardar idea', saved: 'Idea guardada', gone: 'Idea borrada' };
-  Object.assign(META.ideas, user ? { name: user.isla.nombre, line: 'Tu isla. Cada recurso que guardas abre una rosa.', unit: ['recurso', 'recursos'] } : { name: 'Mis ideas', line: OWN_LINE, unit: OWN_UNIT });
+  say = user || SOLO ? { add: 'Nuevo recurso', edit: 'Editar recurso', keep: 'Guardar en mi isla', save: 'Guardar recurso', saved: 'Recurso guardado', gone: 'Recurso borrado' } : { add: 'Nueva idea', edit: 'Editar idea', keep: 'Guardar en mis ideas', save: 'Guardar idea', saved: 'Idea guardada', gone: 'Idea borrada' };
+  Object.assign(META.ideas, user ? { name: user.isla.nombre, line: 'Tu isla. Cada recurso que guardas abre una rosa.', unit: ['recurso', 'recursos'] } : SOLO ? { name: 'Tu isla', line: 'Solo existe en este navegador: crea tu cuenta para no perderla.', unit: ['recurso', 'recursos'] } : { name: 'Mis ideas', line: OWN_LINE, unit: OWN_UNIT });
   if (guest) Object.assign(META.ideas, { name: guest.isla.nombre, line: guest.isla.mia ? 'Así ven tu isla los demás.' : 'Estás de visita. Lo que te guste, guárdalo en la tuya.', unit: ['recurso', 'recursos'] });
   $('open-idea').hidden = !!guest; $('open-idea').querySelector('span').textContent = say.add; $('open-idea').setAttribute('aria-label', say.add); $('idea-save').textContent = say.save;
   const isla = guest?.isla || user?.isla; dress(isla?.forma, isla?.cielo);
@@ -387,22 +393,22 @@ function listen() {
 async function start() {
   const tell = (t) => { $('veil-text').textContent = t; };
   const probe = document.createElement('canvas').getContext('webgl2');
-  if (!probe) { $('veil-text').replaceChildren('Este navegador no puede mostrar el mundo 3D. ', el('a', { href: 'index.html' }, 'Abrir la biblioteca normal')); return; }
+  if (!probe) { $('veil-text').replaceChildren('Este navegador no puede mostrar el mundo 3D. ', SOLO ? 'Prueba con otro, o en otro equipo.' : el('a', { href: 'index.html' }, 'Abrir la biblioteca normal')); return; }
   probe.getExtension('WEBGL_lose_context')?.loseContext();
   const address = new URLSearchParams(location.search).get('isla');
   let missing; const asked = whoami(), hosted = address ? visit(address) : null;
-  try { ({ lib, missing } = await loadLibrary()); } catch { tell('No se han podido leer los datos. Arranca el servidor con python3 server.py y recarga.'); return; }
+  if (SOLO) { alone(); lib = { ideas: [] }; missing = []; } else try { ({ lib, missing } = await loadLibrary()); } catch { tell('No se han podido leer los datos. Arranca el servidor con python3 server.py y recarga.'); return; }
   await Promise.allSettled(['600 40px Raleway', '400 40px "Stinger Fit Light"'].map((f) => document.fonts.load(f)));
   await new Promise((r) => setTimeout(r, 30)); // deja pintar el velo antes de construir
   who = await asked; guest = await hosted; const lost = address && !guest;
   if (lost) history.replaceState(null, '', location.pathname + location.hash); else if (guest && !location.hash) history.replaceState(null, '', '#ideas');
   speak(who?.usuario); if (who) setupAccount(who, household);
   world = new World($('world'), handlers);
-  for (const m of ISLANDS) { if (m.id === 'ideas') continue; lib[m.id].forEach((i) => byUid.set(i.uid, i)); groups[m.id] = groupsOf(lib[m.id]); if (m.id !== 'vault') groups[m.id].sort((a, b) => b.items.length - a.items.length); groups[m.id].forEach((g, i) => g.items.forEach((x) => { x.ink = i + ISLANDS.indexOf(m); })); world.setBoats(m.id, groups[m.id]); }
-  ideas.load(who?.usuario?.llave); refreshIdeas(); listen(); shown = null; route(); if (!at.island) world.intro();
+  for (const m of PLACES) { if (m.id === 'ideas') continue; lib[m.id].forEach((i) => byUid.set(i.uid, i)); groups[m.id] = groupsOf(lib[m.id]); if (m.id !== 'vault') groups[m.id].sort((a, b) => b.items.length - a.items.length); groups[m.id].forEach((g, i) => g.items.forEach((x) => { x.ink = i + ISLANDS.indexOf(m); })); world.setBoats(m.id, groups[m.id]); }
+  ideas.load(who?.usuario?.llave); refreshIdeas(); listen(); shown = null; route(); if (!at.island || SOLO) world.intro();
   world.start(); $('veil').classList.add('is-off');
   if (missing.length) toast(`Faltan datos: ${missing.join(', ')}`);
-  if (lost) toast('Esa isla no existe o ya no es pública.');
+  if (lost) toast('Esa isla no existe o ya no es pública.'); else if (SOLO && !who) toast('Las cuentas no responden ahora mismo. Prueba más tarde.');
   startCloud();
 }
 start().catch((e) => { console.error(e); $('veil-text').textContent = 'El Cosmos no ha podido arrancar. El detalle está en la consola del navegador.'; });

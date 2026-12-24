@@ -311,6 +311,9 @@ export const SKIES = { noche: ['Noche', 'ideas'], laguna: ['Laguna', 'vault'], m
 const ORIGINAL = { ...WORLD };
 export const skyOf = (sky) => ORIGINAL[(SKIES[sky] || SKIES.noche)[1]].sky;
 
+/** Deja solo la isla del centro. Las demás siguen sirviendo de molde para `dress`. */
+export function alone() { for (const id of Object.keys(WORLD)) if (id !== 'ideas') delete WORLD[id]; }
+
 /** Viste la isla del centro con una arquitectura y un cielo. Hay que reconstruirla después. */
 export function dress(shape, sky) {
   const a = ORIGINAL[(SHAPES[shape] || SHAPES.observatorio)[1]], b = ORIGINAL[(SKIES[sky] || SKIES.noche)[1]];

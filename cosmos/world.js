@@ -102,7 +102,7 @@ export class World {
       for (let s = 0; s < n; s++) { const t = n === 1 ? 0.5 : s / (n - 1), d = from + (to - from) * t; places.push([a.x + dir.x * d, a.y + (b.y - a.y) * (t * t * (3 - 2 * t)) - Math.sin(t * Math.PI) * 1.1, a.z + dir.z * d, Math.atan2(dir.x, dir.z) + (s % 2 ? 0.06 : -0.05), s * 0.7]); }
     }
     if (this.stones) { this.scene.remove(this.stones); this.stones.geometry.dispose(); this.stones.dispose(); }
-    this.stones = new THREE.InstancedMesh(stoneGeometry('#fbe7cc', '#d9a9a6'), this.stoneMat, places.length); this.places = places; this.moveStones(0); this.scene.add(this.stones);
+    this.stones = new THREE.InstancedMesh(stoneGeometry('#fbe7cc', '#d9a9a6'), this.stoneMat, places.length); this.places = places; this.stones.visible = places.length > 0; this.moveStones(0); this.scene.add(this.stones);
   }
 
   roseBed() {
