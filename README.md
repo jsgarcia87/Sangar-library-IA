@@ -181,6 +181,8 @@ Necesita PHP 7.4 o superior con PDO MySQL y, a ser posible, GD. Sin esto el Cosm
 ### Cosmos 3D como servicio (subdominio)
 `python3 scripts/build_servicio.py --url https://cosmos.sangar.studio` deja en `dist/` una carpeta y un zip listos para subir. Lleva solo la página de las islas (como portada), el panel y la API; la biblioteca se queda fuera.
 
+Con `--biblioteca` salen las ocho islas y se añaden las páginas de la biblioteca (`biblioteca.html`, `components.html` y las guías) en `dist/cosmos-biblioteca`. Las carpetas `data`, `public/assets/vault` y `public/assets/cosmos` se suben aparte.
+
 - Cada persona empieza únicamente con su isla: sin mapa y sin las otras siete. Lo decide `data-solo` en la etiqueta `<html>`.
 - Sin cuenta se puede probar: lo guardado vive en el navegador y, al crear la cuenta, se ofrece llevarlo a la isla.
 - Los pasos de instalación van en `LEEME.txt`, dentro del paquete. Para actualizar, vuelve a generarlo y sube los archivos encima sin borrar `api/config.php`.

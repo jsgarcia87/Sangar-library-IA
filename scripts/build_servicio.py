@@ -5,6 +5,9 @@
 
 Va solo lo necesario: la página de las islas como portada, el panel y la API. La biblioteca (data/, docs/,
 public/assets/vault…) se queda fuera: cada persona empieza únicamente con su isla.
+
+Con --biblioteca salen las ocho islas y van también las páginas de la biblioteca (biblioteca.html, components.html
+y las guías). Las carpetas pesadas no van en el zip: hay que subirlas aparte una vez (PESADAS).
 """
 import argparse, pathlib, shutil, zipfile
 
@@ -13,6 +16,25 @@ FILES = ['admin.css', 'cosmos.css', 'api/.htaccess', 'api/index.php', 'api/lib.p
          'public/vendor/three/three.module.min.js', 'public/vendor/three/LICENSE', 'public/assets/logos/sangar-s-blanco.svg', 'public/assets/logos/sangar-s-negro.svg',
          *(f'public/assets/fonts/{n}.ttf' for n in ('StingerFit-Light', 'Raleway-Regular', 'Raleway-SemiBold', 'Raleway-Bold')),
          *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'cosmos').glob('*.js')))]
+
+LIBRARY = ['app.js', 'components.html', 'components.css', 'components.js', 'shell.js', 'styles.css', 'public/assets/app.css',
+           *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'docs').glob('*.md')))]
+PESADAS = ['data', 'public/assets/vault', 'public/assets/cosmos']
+LIBRARY_NOTE = """
+Este paquete enseña las ocho islas y la biblioteca (biblioteca.html). Además de lo de arriba, el servidor necesita
+estas carpetas del repositorio, que no van aquí por su peso: {heavy}
+"""
+# Algunos servidores prohíben los .md; las guías son públicas.
+DOCS_RULES = """<FilesMatch "\\.md$">
+  <IfModule mod_authz_core.c>
+    Require all granted
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Allow from all
+  </IfModule>
+</FilesMatch>
+"""
 
 README = """Sangar Cosmos: instalación
 
@@ -42,21 +64,23 @@ def swap(text, pairs, name):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--url', default='https://cosmos.sangar.studio', help='dirección pública del servicio')
-    ap.add_argument('--out', default=str(ROOT / 'dist' / 'cosmos-servicio'), help='carpeta de salida (se rehace entera)')
+    ap.add_argument('--biblioteca', action='store_true', help='con las ocho islas y las páginas de la biblioteca')
+    ap.add_argument('--out', help='carpeta de salida (se rehace entera)')
     a = ap.parse_args()
+    a.out = a.out or ROOT / 'dist' / ('cosmos-biblioteca' if a.biblioteca else 'cosmos-servicio')
     url, out = a.url.rstrip('/'), pathlib.Path(a.out).resolve()
     if out.exists():
         if not (out / 'LEEME.txt').is_file():
             raise SystemExit(f'{out} existe y no la ha creado este script. Elige otra carpeta.')
         shutil.rmtree(out)
 
-    for f in FILES:
+    for f in FILES + (LIBRARY if a.biblioteca else []):
         (out / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / f, out / f)
 
     # La página de las islas pasa a ser la portada.
-    page = swap((ROOT / 'cosmos.html').read_text(), [
-        ('<html lang="es">', '<html lang="es" data-solo>', 1),
+    solo = [] if a.biblioteca else [('<html lang="es">', '<html lang="es" data-solo>', 1)]
+    page = swap((ROOT / 'cosmos.html').read_text(), solo + [
         ('<title>Sangar Cosmos — La biblioteca en 3D</title>', '<title>Sangar Cosmos</title>\n  <meta name="description" content="Tu propia isla en 3D para guardar enlaces, notas e imágenes. Gratis.">', 1),
         ('<a class="mark" href="index.html" title="Volver a la biblioteca">', '<a class="mark" href="https://sangar.studio" title="Sangar Studio">', 1),
         ('alt="Volver a la biblioteca"', 'alt="Sangar Studio"', 1),
@@ -76,7 +100,17 @@ def main():
     patch('api/lib.php', [("'/cosmos.html#cuenta/'", "'/#cuenta/'", 1)])
     patch('api/index.php', [('"/cosmos.html\\n', '"/\\n', 1)])
     patch('api/config.example.php', [("'https://ejemplo.com/cosmos'", f"'{url}'", 1)])
-    (out / 'LEEME.txt').write_text(README.format(url=url, host=url.split('//')[-1]))
+    if a.biblioteca:
+        # index.html ya es el Cosmos, así que la biblioteca pasa a biblioteca.html. Sin iconos de unpkg.com: shell.js trae los suyos.
+        cdn = '<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" async onload="window.SangarShell && window.SangarShell.renderIcons()"></script>'
+        (out / 'biblioteca.html').write_text(swap((ROOT / 'index.html').read_text(), [('href="cosmos.html"', 'href="./"', 1), (cdn, '', 1)], 'index.html'))
+        shutil.copyfile(ROOT / 'components.html', out / 'components.html')
+        patch('components.html', [('href="index.html#', 'href="biblioteca.html#', (ROOT / 'components.html').read_text().count('index.html')), ('href="cosmos.html"', 'href="./"', 1), (cdn, '', 1)])
+        patch('app.js', [("window.location.href = 'cosmos.html'", "window.location.href = './'", 1)])
+        patch('cosmos/data.js', [("['index.html#", "['biblioteca.html#", 7)])
+        patch('cosmos/main.js', [("href: 'index.html'", "href: 'biblioteca.html'", 1)])
+        (out / 'docs/.htaccess').write_text(DOCS_RULES)
+    (out / 'LEEME.txt').write_text(README.format(url=url, host=url.split('//')[-1]) + (LIBRARY_NOTE.format(heavy=', '.join(PESADAS)) if a.biblioteca else ''))
 
     left = [str(p.relative_to(out)) for p in out.rglob('*') if p.suffix in ('.html', '.js', '.php') and 'cosmos.html' in p.read_text() and p.name != 'three.module.min.js' and p.name not in ('data.js',)]
     print('Aún nombran cosmos.html (solo debería ser en comentarios):', left or 'ninguno')
