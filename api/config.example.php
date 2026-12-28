@@ -15,7 +15,7 @@ return [
     // Quién firma los correos. Usa una cuenta que exista en tu dominio o acabarán en spam.
     'correo_de' => 'hola@ejemplo.com',
 
-    // Quién responde de los datos. Sale en privacidad.php; sin titular y contacto no se puede abrir el registro a cualquiera.
+    // Quién responde de los datos. Sale en privacidad.php. Titular y contacto también se rellenan en el panel, en «Registro».
     'titular' => '',        // tu nombre completo o el de tu empresa
     'nif' => '',            // opcional aquí si ya está en tu aviso legal
     'domicilio' => '',      // dirección postal, igual que el NIF
@@ -26,8 +26,8 @@ return [
     'admins' => [],
 
     // Estos dos son el punto de partida: lo que cambies en el panel manda sobre ellos.
-    // 'invitacion' pide el código de abajo, 'abierto' deja entrar a cualquiera, 'cerrado' no admite altas.
-    'registro' => 'invitacion',
+    // 'abierto' deja entrar a cualquiera, 'invitacion' pide el código de abajo, 'cerrado' no admite altas.
+    'registro' => 'abierto',
     'codigo_invitacion' => '',
 
     // Solo para pruebas: escribe los correos en este archivo en vez de enviarlos.

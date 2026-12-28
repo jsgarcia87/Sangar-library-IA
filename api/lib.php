@@ -184,7 +184,7 @@ function es_admin($email)
 }
 
 /** Sin esto la política de privacidad está a medias. */
-function privacidad_lista() { return trim((string) ajuste('titular')) !== '' && filter_var(ajuste('contacto'), FILTER_VALIDATE_EMAIL) !== false; }
+function privacidad_lista() { return trim(ajuste_vivo('titular')) !== '' && filter_var(ajuste_vivo('contacto'), FILTER_VALIDATE_EMAIL) !== false; }
 
 function exigir_admin()
 {

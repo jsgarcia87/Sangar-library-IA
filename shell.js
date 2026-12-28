@@ -1,13 +1,10 @@
 /**
  * Sangar Studio OS — Shared App Shell Controller
- * Handles theme toggling (light/dark/system), collapsible sidebar & mobile drawer,
- * contextual greeting, notifications popover, command palette (<dialog>), and toasts.
+ * Iconos (con respaldo sin conexión), barra que se oscurece al bajar,
+ * cabecera con la isla de cada sección, command palette (<dialog>), and toasts.
  */
 
 (() => {
-  const THEME_STORAGE_KEY = 'sg-theme';
-  const SIDEBAR_STORAGE_KEY = 'sg-sidebar-collapsed';
-  const NOTIF_STORAGE_KEY = 'sg-read-notifs';
 
   // Offline SVG fallback paths (24x24 Lucide geometry) in case CDN is unavailable offline
   const FALLBACK_SVG_PATHS = {
@@ -102,273 +99,45 @@
   }
 
   /**
-   * Theme Management (Light / Dark / System via localStorage 'sg-theme')
+   * Cabecera: cada sección se presenta con el cielo de su isla del Cosmos.
    */
-  function getSystemScheme() {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  const PLACES = {
+    library: ['Prompts', 'Listos para copiar, ordenados por disciplina y por motor.', 'prompts'],
+    uxui: ['Prompts UX/UI', 'Describe tu producto y sale un prompt completo para diseñarlo con IA.', 'prompts'],
+    generator: ['Vídeo', 'Elige estilo, luz y cámara. El prompt se escribe solo.', 'storyboards'],
+    heroframes: ['Hero Frames', 'El fotograma del que parte un buen vídeo, para Midjourney y Flux.', 'storyboards'],
+    storyboard: ['Storyboards', 'Guiones plano a plano para anuncios y reels.', 'storyboards'],
+    expressions: ['Expresiones AE', 'Código que mueve capas en After Effects. Alt+clic en el cronómetro y pega.', 'expresiones'],
+    glossary: ['Guías y glosario', 'El vocabulario para pedirle movimiento a una IA.', 'glosario'],
+    tools: ['Herramientas IA', 'Qué motor usar para cada cosa.', 'herramientas'],
+    favorites: ['Favoritos', 'Lo que has guardado en este navegador.', 'ideas'],
+    sangar: ['Componentes UI', 'Piezas que funcionan en vivo, con su código y su prompt.', 'ui'],
+    vault: ['Motion Vault', 'Animaciones con vídeo, código y prompt, listas para llevar.', 'vault']
+  };
+
+  function setPlace(id) {
+    const place = PLACES[id];
+    const title = document.getElementById('place-title');
+    if (!place || !title) return;
+    const [name, line, island] = place;
+    title.textContent = name;
+    document.getElementById('place-crumb').textContent = name;
+    document.getElementById('place-line').textContent = line;
+    document.title = `${name} · Sangar Cosmos`;
+    const link = document.getElementById('place-island');
+    link.href = link.getAttribute('href').replace(/#.*$/, '') + '#' + island;
+    const sky = document.getElementById('place-sky');
+    const src = `public/assets/islas/${island}.webp`;
+    if (sky.getAttribute('src') !== src) sky.setAttribute('src', src);
+    const chip = document.querySelector('.chips [aria-current]');
+    if (chip) chip.parentElement.scrollLeft = chip.offsetLeft - (chip.parentElement.clientWidth - chip.offsetWidth) / 2;
   }
 
-  function getStoredTheme() {
-    try {
-      const val = localStorage.getItem(THEME_STORAGE_KEY);
-      return val === 'light' || val === 'dark' ? val : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  function applyTheme(storedTheme) {
-    const html = document.documentElement;
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (storedTheme === 'light' || storedTheme === 'dark') {
-      html.setAttribute('data-theme', storedTheme);
-      if (meta) meta.setAttribute('content', storedTheme);
-    } else {
-      html.removeAttribute('data-theme');
-      if (meta) meta.setAttribute('content', 'light dark');
-    }
-
-    const toggleBtn = document.getElementById('btn-theme-toggle');
-    if (toggleBtn) {
-      const effective = storedTheme || getSystemScheme();
-      const nextLabel = effective === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
-      toggleBtn.setAttribute('aria-label', nextLabel);
-      toggleBtn.setAttribute('aria-pressed', String(effective === 'dark'));
-    }
-  }
-
-  function initTheme() {
-    applyTheme(getStoredTheme());
-
-    const toggleBtn = document.getElementById('btn-theme-toggle');
-    if (toggleBtn) {
-      toggleBtn.addEventListener('click', () => {
-        const currentRendered = getStoredTheme() || getSystemScheme();
-        const target = currentRendered === 'dark' ? 'light' : 'dark';
-        const system = getSystemScheme();
-
-        try {
-          if (target === system) {
-            localStorage.removeItem(THEME_STORAGE_KEY);
-            applyTheme(null);
-          } else {
-            localStorage.setItem(THEME_STORAGE_KEY, target);
-            applyTheme(target);
-          }
-        } catch (_) {
-          applyTheme(target);
-        }
-      });
-    }
-
-    // Keep in sync across browser tabs
-    window.addEventListener('storage', (e) => {
-      if (e.key === THEME_STORAGE_KEY) {
-        applyTheme(getStoredTheme());
-      }
-    });
-
-    // Update toggle aria state if OS theme changes while following system
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    mq.addEventListener('change', () => {
-      if (!getStoredTheme()) applyTheme(null);
-    });
-  }
-
-  /**
-   * Contextual Greeting based on time of day
-   */
-  function initGreeting() {
-    const el = document.getElementById('topbar-greeting');
-    if (!el) return;
-    const hour = new Date().getHours();
-    let greeting = 'Buenas noches';
-    if (hour >= 6 && hour < 13) greeting = 'Buenos días';
-    else if (hour >= 13 && hour < 20) greeting = 'Buenas tardes';
-    el.textContent = `${greeting}, Sangar Studio`;
-  }
-
-  /**
-   * Collapsible Sidebar (Desktop) & Drawer (Mobile <= 992px)
-   */
-  function initSidebar() {
-    const collapseBtn = document.getElementById('btn-sidebar-collapse');
-    const mobileToggle = document.getElementById('btn-sidebar-toggle');
-    const overlay = document.getElementById('sidebar-overlay');
-    const mainEl = document.querySelector('.sg-main');
-    const sidebar = document.getElementById('sg-sidebar');
-    const mobileQuery = window.matchMedia('(max-width: 992px)');
-
-    // Restore collapsed state on desktop
-    try {
-      if (localStorage.getItem(SIDEBAR_STORAGE_KEY) === 'true' && !mobileQuery.matches) {
-        document.body.classList.add('sidebar-collapsed');
-      }
-    } catch (_) {}
-
-    function syncCollapseIcon() {
-      if (!collapseBtn) return;
-      const collapsed = document.body.classList.contains('sidebar-collapsed');
-      collapseBtn.setAttribute('aria-expanded', String(!collapsed));
-      collapseBtn.setAttribute('aria-label', collapsed ? 'Expandir menú lateral' : 'Colapsar menú lateral');
-      collapseBtn.innerHTML = `<i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}"></i>`;
-      renderIcons(collapseBtn);
-    }
-
-    syncCollapseIcon();
-
-    if (collapseBtn) {
-      collapseBtn.addEventListener('click', () => {
-        const next = !document.body.classList.contains('sidebar-collapsed');
-        document.body.classList.toggle('sidebar-collapsed', next);
-        try {
-          localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
-        } catch (_) {}
-        syncCollapseIcon();
-      });
-    }
-
-    function openMobileDrawer() {
-      document.body.classList.add('sidebar-open');
-      if (mobileToggle) mobileToggle.setAttribute('aria-expanded', 'true');
-      if (mainEl) mainEl.inert = true;
-      if (sidebar && mobileQuery.matches) {
-        sidebar.setAttribute('role', 'dialog');
-        sidebar.setAttribute('aria-modal', 'true');
-        const firstLink = sidebar.querySelector('.sg-nav__item, button, a');
-        if (firstLink) firstLink.focus({ preventScroll: true });
-      }
-    }
-
-    function closeMobileDrawer(restoreFocus = true) {
-      if (!document.body.classList.contains('sidebar-open')) return;
-      document.body.classList.remove('sidebar-open');
-      if (mobileToggle) mobileToggle.setAttribute('aria-expanded', 'false');
-      if (mainEl) mainEl.inert = false;
-      if (sidebar) {
-        sidebar.removeAttribute('role');
-        sidebar.removeAttribute('aria-modal');
-      }
-      if (restoreFocus && mobileToggle && mobileQuery.matches) {
-        mobileToggle.focus({ preventScroll: true });
-      }
-    }
-
-    if (mobileToggle) {
-      mobileToggle.addEventListener('click', () => {
-        if (document.body.classList.contains('sidebar-open')) {
-          closeMobileDrawer(true);
-        } else {
-          openMobileDrawer();
-        }
-      });
-    }
-
-    if (overlay) {
-      overlay.addEventListener('click', () => closeMobileDrawer(true));
-    }
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && document.body.classList.contains('sidebar-open')) {
-        closeMobileDrawer(true);
-      }
-    });
-
-    mobileQuery.addEventListener('change', (e) => {
-      if (!e.matches) closeMobileDrawer(false);
-    });
-
-    // Expose close helper for tab switches
-    window.SangarShell = window.SangarShell || {};
-    window.SangarShell.closeMobileDrawer = () => closeMobileDrawer(false);
-  }
-
-  /**
-   * Notifications / Studio Tips Popover
-   */
-  function initNotificationsPopover() {
-    const btn = document.getElementById('btn-notifications');
-    const panel = document.getElementById('notifications-popover');
-    const markReadBtn = document.getElementById('btn-mark-notifs-read');
-    const badge = document.getElementById('notif-badge');
-    if (!btn || !panel) return;
-
-    function syncReadState() {
-      let readIds = [];
-      try {
-        readIds = JSON.parse(localStorage.getItem(NOTIF_STORAGE_KEY) || '[]');
-      } catch (_) {}
-
-      const items = panel.querySelectorAll('.sg-notif-item[data-notif-id]');
-      let unreadCount = 0;
-      items.forEach((item) => {
-        const id = item.getAttribute('data-notif-id');
-        const isRead = readIds.includes(id);
-        item.classList.toggle('is-read', isRead);
-        if (!isRead) unreadCount++;
-      });
-
-      if (badge) {
-        badge.textContent = String(unreadCount);
-        badge.hidden = unreadCount === 0;
-      }
-    }
-
-    function setOpen(open) {
-      panel.classList.toggle('is-open', open);
-      btn.setAttribute('aria-expanded', String(open));
-      if (open) {
-        const firstInteractive = panel.querySelector('button, a');
-        if (firstInteractive) firstInteractive.focus({ preventScroll: true });
-      }
-    }
-
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      setOpen(!panel.classList.contains('is-open'));
-    });
-
-    panel.querySelectorAll('.sg-notif-item[data-notif-id]').forEach((item) => {
-      item.addEventListener('click', () => {
-        const id = item.getAttribute('data-notif-id');
-        try {
-          const readIds = JSON.parse(localStorage.getItem(NOTIF_STORAGE_KEY) || '[]');
-          if (!readIds.includes(id)) {
-            readIds.push(id);
-            localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(readIds));
-          }
-        } catch (_) {}
-        syncReadState();
-        setOpen(false);
-      });
-    });
-
-    if (markReadBtn) {
-      markReadBtn.addEventListener('click', () => {
-        const ids = Array.from(panel.querySelectorAll('.sg-notif-item[data-notif-id]'))
-          .map((el) => el.getAttribute('data-notif-id'));
-        try {
-          localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(ids));
-        } catch (_) {}
-        syncReadState();
-        showToast('Notificaciones marcadas como leídas', 'success');
-      });
-    }
-
-    document.addEventListener('click', (e) => {
-      if (panel.classList.contains('is-open') && !panel.contains(e.target) && !btn.contains(e.target)) {
-        setOpen(false);
-      }
-    });
-
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && panel.classList.contains('is-open')) {
-        setOpen(false);
-        btn.focus({ preventScroll: true });
-      }
-    });
-
-    syncReadState();
+  function initBar() {
+    const bar = document.querySelector('.bar');
+    const paint = () => bar.classList.toggle('is-down', window.scrollY > 40);
+    window.addEventListener('scroll', paint, { passive: true });
+    paint();
   }
 
   /**
@@ -429,6 +198,10 @@
         e.preventDefault();
         if (dialog.open) closePalette();
         else openPalette();
+      }
+      if (e.key === '/' && !dialog.open && !document.querySelector('dialog[open]') && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+        e.preventDefault();
+        openPalette();
       }
     });
 
@@ -598,16 +371,14 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
-    initTheme();
-    initGreeting();
-    initSidebar();
-    initNotificationsPopover();
+    initBar();
     initCommandPalette();
     renderIcons();
   });
 
   window.SangarShell = Object.assign(window.SangarShell || {}, {
     renderIcons,
+    setPlace,
     registerSearchItems,
     showToast,
     escapeHtml

@@ -615,9 +615,7 @@ document.addEventListener('DOMContentLoaded', () => {
     updateGeneratorPrompt(); // Initial prompt generation
 
     const initialHash = window.location.hash.replace('#', '');
-    if (initialHash && TAB_LABELS[initialHash]) {
-      switchTab(initialHash, false);
-    }
+    switchTab(TAB_LABELS[initialHash] ? initialHash : 'library', false);
 
     if (window.SangarShell) window.SangarShell.renderIcons();
   });
@@ -645,14 +643,9 @@ function initTabs() {
     });
   });
 
-  const quickHero = document.getElementById('topbar-quick-hero');
-  if (quickHero) {
-    quickHero.addEventListener('click', () => switchTab('heroframes'));
-  }
-
   window.addEventListener('hashchange', () => {
-    const hashTab = window.location.hash.replace('#', '');
-    if (hashTab && TAB_LABELS[hashTab] && hashTab !== state.activeTab) {
+    const hashTab = window.location.hash.replace('#', '') || 'library';
+    if (TAB_LABELS[hashTab] && hashTab !== state.activeTab) {
       switchTab(hashTab, false);
     }
   });
@@ -673,24 +666,17 @@ function switchTab(tabId, updateHash = true) {
     pane.classList.toggle('active', pane.id === `tab-${tabId}`);
   });
 
-  const subtitle = document.getElementById('topbar-subtitle');
-  if (subtitle) {
-    subtitle.textContent = `Sangar AI Library · ${TAB_LABELS[tabId]}`;
-  }
+  if (window.SangarShell) window.SangarShell.setPlace(tabId);
 
   if (updateHash && window.location.hash !== `#${tabId}`) {
-    history.replaceState(null, '', `#${tabId}`);
+    history.pushState(null, '', `#${tabId}`);
   }
 
   if (tabId === 'favorites') {
     renderFavorites();
   }
 
-  if (window.SangarShell && typeof window.SangarShell.closeMobileDrawer === 'function') {
-    window.SangarShell.closeMobileDrawer();
-  }
-
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0 });
 }
 
 /**
@@ -908,6 +894,7 @@ function initUxuiGenerator() {
 
   populateFieldSelect('uxuiTaskSelect', 'esencial', 'task', 'ux_pantalla', false);
   populateFieldSelect('uxuiToolSelect', 'entrega', 'tool', 'herr_chatgpt', false);
+  document.getElementById('uxuiToolSelect')?.prepend(new Option('ChatGPT o Claude', 'herr_chatgpt', true, true));
   populateFieldSelect('uxuiFlowSelect', 'producto', 'flow', 'auto', true);
   populateFieldSelect('uxuiUserSelect', 'producto', 'user', 'auto', true);
   populateFieldSelect('uxuiPlatformSelect', 'producto', 'platform', 'auto', true);
@@ -2044,7 +2031,7 @@ function renderFavorites() {
       <p class="card-desc" style="font-size: 12px; color: var(--sg-gris-55);">Guardado el: ${esc(fav.created)}</p>
       <pre class="card-prompt-code"><code>${esc(fav.prompt_en)}</code></pre>
       <div class="card-actions">
-        <button type="button" class="sg-btn sg-btn--outline sg-btn--sm btn-delete-fav" style="color: var(--sg-danger); border-color: var(--sg-danger-bg);">
+        <button type="button" class="sg-btn sg-btn--outline sg-btn--sm btn-delete-fav">
           <i data-lucide="trash-2"></i> Eliminar
         </button>
         <button type="button" class="sg-btn sg-btn--primary sg-btn--sm btn-copy-fav">

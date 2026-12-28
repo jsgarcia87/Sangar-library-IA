@@ -267,10 +267,6 @@ document.addEventListener('DOMContentLoaded', () => {
   setupMoxenModal();
 
   loadComponents().then(() => {
-    const countPill = document.getElementById('compCountPill');
-    if (countPill) {
-      countPill.innerHTML = `<i data-lucide="layers"></i> ${componentsData.length} Componentes Curados`;
-    }
     const badgeSangar = document.getElementById('countBadgeSangar');
     if (badgeSangar) {
       badgeSangar.textContent = componentsData.length;
@@ -338,7 +334,7 @@ function renderComponentsShowcase(items) {
         </div>
         <div class="comp-tabs-switch" data-comp-id="${escapeHtml(comp.id)}" role="tablist" aria-label="Vista de ${escapeHtml(comp.name)}">
           <button type="button" class="comp-tab-btn active" data-view="preview" role="tab" aria-selected="true">Vista Previa</button>
-          <button type="button" class="comp-tab-btn" data-view="prompt-agent" role="tab" aria-selected="false">Prompt Agente 🤖</button>
+          <button type="button" class="comp-tab-btn" data-view="prompt-agent" role="tab" aria-selected="false">Prompt</button>
           <button type="button" class="comp-tab-btn" data-view="code-html" role="tab" aria-selected="false">HTML / CSS</button>
           <button type="button" class="comp-tab-btn" data-view="code-react" role="tab" aria-selected="false">React</button>
         </div>
@@ -722,69 +718,26 @@ function escapeHtml(str) {
    ========================================================================== */
 
 function initSuiteSwitching() {
-  const btnSangar = document.getElementById('tabSwitchSangar');
-  const btnMoxen = document.getElementById('tabSwitchMoxen');
-  const navSangar = document.getElementById('navItemSangarCore');
-  const navMoxen = document.getElementById('navItemMoxen');
+  const suites = [
+    { hash: 'sangar', section: document.getElementById('sectionSangar'), chip: document.getElementById('navItemSangarCore') },
+    { hash: 'vault', section: document.getElementById('sectionMoxen'), chip: document.getElementById('navItemMoxen') }
+  ];
 
-  function switchSuite(suite) {
-    const secSangar = document.getElementById('sectionSangar');
-    const secMoxen = document.getElementById('sectionMoxen');
-    if (!secSangar || !secMoxen) return;
-
-    if (suite === 'moxen') {
-      secSangar.style.display = 'none';
-      secMoxen.style.display = 'block';
-      if (btnSangar) {
-        btnSangar.classList.remove('is-active');
-        btnSangar.setAttribute('aria-selected', 'false');
-      }
-      if (btnMoxen) {
-        btnMoxen.classList.add('is-active');
-        btnMoxen.setAttribute('aria-selected', 'true');
-      }
-      if (navSangar) navSangar.classList.remove('is-active');
-      if (navMoxen) navMoxen.classList.add('is-active');
-      if (window.location.hash !== '#vault' && window.location.hash !== '#moxen') {
-        history.replaceState(null, '', '#vault');
-      }
-    } else {
-      secSangar.style.display = 'block';
-      secMoxen.style.display = 'none';
-      if (btnSangar) {
-        btnSangar.classList.add('is-active');
-        btnSangar.setAttribute('aria-selected', 'true');
-      }
-      if (btnMoxen) {
-        btnMoxen.classList.remove('is-active');
-        btnMoxen.setAttribute('aria-selected', 'false');
-      }
-      if (navSangar) navSangar.classList.add('is-active');
-      if (navMoxen) navMoxen.classList.remove('is-active');
-      if (window.location.hash !== '#sangar' && (window.location.hash === '#vault' || window.location.hash === '#moxen')) {
-        history.replaceState(null, '', '#sangar');
-      }
-    }
-    if (window.SangarShell) window.SangarShell.renderIcons();
+  function show(hash) {
+    suites.forEach((s) => {
+      const on = s.hash === hash;
+      s.section.style.display = on ? 'block' : 'none';
+      s.chip.classList.toggle('is-active', on);
+      if (on) s.chip.setAttribute('aria-current', 'page');
+      else s.chip.removeAttribute('aria-current');
+    });
+    if (window.SangarShell) window.SangarShell.setPlace(hash);
+    window.scrollTo({ top: 0 });
   }
 
-  if (btnSangar) btnSangar.addEventListener('click', () => switchSuite('sangar'));
-  if (btnMoxen) btnMoxen.addEventListener('click', () => switchSuite('moxen'));
-  if (navSangar) navSangar.addEventListener('click', (e) => { e.preventDefault(); switchSuite('sangar'); });
-  if (navMoxen) navMoxen.addEventListener('click', (e) => { e.preventDefault(); switchSuite('moxen'); });
-
-  window.addEventListener('hashchange', () => {
-    if (window.location.hash === '#vault' || window.location.hash === '#moxen') {
-      switchSuite('moxen');
-    } else if (window.location.hash === '#sangar') {
-      switchSuite('sangar');
-    }
-  });
-
-  // Initial hash check
-  if (window.location.hash === '#vault' || window.location.hash === '#moxen') {
-    switchSuite('moxen');
-  }
+  const read = () => (/^#(vault|moxen)$/.test(window.location.hash) ? 'vault' : 'sangar');
+  window.addEventListener('hashchange', () => { if (window.location.hash !== '#main-content') show(read()); });
+  show(read());
 }
 
 /* ==========================================================================
@@ -947,7 +900,7 @@ function renderMoxenGrid() {
         <img class="moxen-card__poster" src="${escapeHtml(item.poster)}" alt="${escapeHtml(item.name)}" loading="lazy">
         <video class="moxen-card__video" loop muted playsinline preload="none" data-src="${escapeHtml(item.video)}"></video>
         <span class="moxen-card__play-badge">
-          <i data-lucide="play" style="width: 10px; height: 10px;"></i> Hover para reproducir
+          <i data-lucide="play" style="width: 10px; height: 10px;"></i> Vista previa
         </span>
       </div>
       <div class="moxen-card__body">
@@ -1136,7 +1089,7 @@ function registerMoxenInCmd() {
     icon: 'film',
     badge: 'Vault',
     action: () => {
-      const btnMoxen = document.getElementById('tabSwitchMoxen');
+      const btnMoxen = document.getElementById('navItemMoxen');
       if (btnMoxen) btnMoxen.click();
       openMoxenModal(item);
     }

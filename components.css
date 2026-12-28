@@ -621,59 +621,6 @@
 }
 
 /* ==========================================================================
-   SUITE SWITCHER: Sangar Studio Core vs. Sangar Motion Vault
-   ========================================================================== */
-.sg-suite-selector {
-  display: inline-flex;
-  gap: 6px;
-  background: rgba(28, 25, 23, 0.85);
-  border: 1px solid var(--sg-borde, rgba(255, 255, 255, 0.08));
-  border-radius: 9999px;
-  padding: 4px;
-  margin-bottom: 24px;
-  backdrop-filter: blur(12px);
-}
-
-.sg-suite-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 18px;
-  border-radius: 9999px;
-  font-family: var(--sg-texto);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--sg-gris-70, #B8B0A8);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  user-select: none;
-  text-decoration: none;
-}
-
-.sg-suite-pill:hover {
-  color: var(--sg-blanco, #FFFFFF);
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.sg-suite-pill.is-active {
-  background: var(--sg-coral, #FF7E67);
-  color: #FFFFFF;
-  box-shadow: 0 2px 10px rgba(255, 126, 103, 0.35);
-}
-
-.sg-suite-pill .badge-count {
-  display: inline-block;
-  padding: 2px 7px;
-  font-size: 11px;
-  font-weight: 700;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.25);
-  color: inherit;
-}
-
-/* ==========================================================================
    SANGAR MOTION VAULT SUITE (880 Components)
    ========================================================================== */
 .moxen-controls {

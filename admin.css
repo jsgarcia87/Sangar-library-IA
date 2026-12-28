@@ -77,6 +77,7 @@ html:has(.admin), body.admin { height: auto; min-height: 100%; overflow: visible
 .settings label.choice input { width: 20px; height: 20px; margin: 2px 0 0; padding: 0; flex: none; accent-color: var(--coral); }
 .settings label.choice b { display: block; font-size: 16px; } .settings label.choice small { font-size: 14px; }
 .settings .form__error { margin: 0; }
+.settings .who { display: grid; gap: 16px; } .settings .who label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; } .settings .who small { font-size: 14px; }
 .code { display: flex; align-items: flex-end; gap: 8px; } .code label { flex: 1; }
 
 @media (max-width: 760px) {

@@ -1,212 +1,52 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="dark">
   <meta name="view-transition" content="same-origin">
-  <script>
-    (function () {
-      try {
-        var t = localStorage.getItem('sg-theme');
-        if (t === 'light' || t === 'dark') {
-          document.documentElement.setAttribute('data-theme', t);
-          var m = document.querySelector('meta[name="color-scheme"]');
-          if (m) m.content = t;
-        }
-      } catch (e) {}
-    })();
-  </script>
-  <title>Sangar UI Studio — Galería de Referencias &amp; Prompts UI</title>
+  <meta name="theme-color" content="#1b1440">
+  <title>Galería · Sangar Cosmos</title>
   <link rel="icon" type="image/svg+xml" href="public/assets/logos/sangar-s-negro.svg">
   <link rel="stylesheet" href="public/assets/app.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="components.css">
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" async onload="window.SangarShell && window.SangarShell.renderIcons()"></script>
+  <link rel="stylesheet" href="biblioteca.css">
 </head>
 <body>
   <a href="#main-content" class="skip-link visually-hidden">Saltar al contenido principal</a>
 
-  <div class="sg-app">
-    <!-- Fixed Dark Sidebar (#191716) -->
-    <aside class="sg-sidebar" id="sg-sidebar" aria-label="Navegación principal">
-      <div class="sg-sidebar__top-row">
-        <a href="index.html#generator" class="sg-sidebar__logo" style="text-decoration: none;">
-          <img src="public/assets/logos/sangar-s-blanco.svg" alt="Sangar Studio">
-          <span class="sg-sidebar__brand">Sangar <span>OS</span></span>
-        </a>
-        <button type="button" id="btn-sidebar-collapse" class="sg-sidebar-collapse-btn" aria-label="Colapsar menú lateral" aria-expanded="true">
-          <i data-lucide="panel-left-close"></i>
-        </button>
-      </div>
+  <header class="bar">
+    <a class="mark" href="cosmos.html" title="Volver al Cosmos"><img src="public/assets/logos/sangar-s-blanco.svg" alt="Volver al Cosmos" width="30" height="30"></a>
+    <nav class="crumbs" aria-label="Dónde estás"><a href="cosmos.html">Cosmos</a><i>/</i><span id="place-crumb">Componentes UI</span></nav>
+    <div class="bar__actions">
+      <button type="button" class="ghost" data-open-cmd aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Buscar</span><kbd>/</kbd></button>
+      <a class="solid" id="place-island" href="cosmos.html#ui" aria-label="Ver la isla en 3D"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg><span>Ver la isla</span></a>
+    </div>
+  </header>
 
-      <a href="index.html#generator" class="sg-workspace-switcher" title="Cambiar a AI Motion Studio">
-        <span class="sg-workspace-switcher__badge">UI</span>
-        <span class="sg-workspace-switcher__info">
-          <span class="sg-workspace-switcher__name" style="display:block;">Galería de Referencias</span>
-          <span class="sg-workspace-switcher__sub" style="display:block;">Volver a AI Motion Studio</span>
-        </span>
-        <i data-lucide="chevrons-up-down" class="sg-workspace-switcher__chevron"></i>
-      </a>
+  <div class="sky" aria-hidden="true"><img id="place-sky" src="public/assets/islas/ui.webp" alt="" width="1920" height="860"></div>
+  <div class="place">
+    <h1 id="place-title">Componentes UI</h1>
+    <p id="place-line"></p>
+  </div>
+  <nav class="chips" aria-label="Secciones de la biblioteca">
+        <a href="index.html#library" class="chip">Prompts <span>32</span></a>
+        <a href="index.html#uxui" class="chip">UX/UI</a>
+        <a href="index.html#generator" class="chip">Vídeo</a>
+        <a href="index.html#heroframes" class="chip">Hero Frames</a>
+        <a href="index.html#storyboard" class="chip">Storyboards</a>
+        <a href="index.html#expressions" class="chip">Expresiones AE <span>7</span></a>
+        <a href="index.html#glossary" class="chip">Guías y glosario</a>
+        <a href="index.html#tools" class="chip">Herramientas IA <span>10</span></a>
+        <a href="#sangar" class="chip" id="navItemSangarCore">Componentes UI <span id="countBadgeSangar">15</span></a>
+        <a href="#vault" class="chip" id="navItemMoxen">Motion Vault <span id="countBadgeMoxen">880</span></a>
+        <a href="index.html#favorites" class="chip">Favoritos <span id="favCountBadge">0</span></a>
+  </nav>
 
-      <nav class="sg-nav" aria-label="Módulos del estudio">
-        <div class="sg-nav__section">
-          <div class="sg-nav__label">Explorar</div>
-          <a href="cosmos.html" class="sg-nav__item">
-            <i data-lucide="sparkles"></i>
-            <span class="sg-nav__text">Cosmos 3D</span>
-          </a>
-        </div>
-
-        <div class="sg-nav__section">
-          <div class="sg-nav__label">Creación &amp; Prompts</div>
-          <a href="index.html#generator" class="sg-nav__item">
-            <i data-lucide="clapperboard"></i>
-            <span class="sg-nav__text">Generador Vídeo</span>
-          </a>
-          <a href="index.html#uxui" class="sg-nav__item">
-            <i data-lucide="layout"></i>
-            <span class="sg-nav__text">Prompts UX/UI</span>
-            <span class="sg-nav__badge" style="background: rgba(255,126,103,0.2); color: #FF7E67;">8 Capas</span>
-          </a>
-          <a href="index.html#heroframes" class="sg-nav__item">
-            <i data-lucide="gem"></i>
-            <span class="sg-nav__text">Hero Frames</span>
-          </a>
-          <a href="index.html#expressions" class="sg-nav__item">
-            <i data-lucide="wand-sparkles"></i>
-            <span class="sg-nav__text">Expresiones AE</span>
-          </a>
-          <a href="index.html#storyboard" class="sg-nav__item">
-            <i data-lucide="film"></i>
-            <span class="sg-nav__text">Storyboards</span>
-          </a>
-        </div>
-
-        <div class="sg-nav__section">
-          <div class="sg-nav__label">Biblioteca &amp; Estudio</div>
-          <a href="index.html#library" class="sg-nav__item">
-            <i data-lucide="book-open"></i>
-            <span class="sg-nav__text">Biblioteca Prompts</span>
-          </a>
-          <a href="index.html#glossary" class="sg-nav__item">
-            <i data-lucide="graduation-cap"></i>
-            <span class="sg-nav__text">Guía &amp; Glosario</span>
-          </a>
-          <a href="index.html#tools" class="sg-nav__item">
-            <i data-lucide="cpu"></i>
-            <span class="sg-nav__text">Herramientas IA</span>
-          </a>
-          <a href="index.html#favorites" class="sg-nav__item">
-            <i data-lucide="star"></i>
-            <span class="sg-nav__text">Favoritos</span>
-            <span class="sg-nav__badge" id="favCountBadge">0</span>
-          </a>
-        </div>
-
-        <div class="sg-nav__section">
-          <div class="sg-nav__label">Design Engineering</div>
-          <a href="components.html#sangar" class="sg-nav__item is-active" id="navItemSangarCore">
-            <i data-lucide="sparkles"></i>
-            <span class="sg-nav__text">Sangar Studio Core (15)</span>
-          </a>
-          <a href="components.html#vault" class="sg-nav__item" id="navItemMoxen">
-            <i data-lucide="film"></i>
-            <span class="sg-nav__text">Sangar Motion Vault (880)</span>
-          </a>
-        </div>
-      </nav>
-
-      <div class="sg-sidebar__footer">
-        <button type="button" class="sg-nav__item" data-open-cmd>
-          <i data-lucide="help-circle"></i>
-          <span class="sg-nav__text">Paleta de Comandos</span>
-          <span class="sg-nav__badge">⌘K</span>
-        </button>
-
-        <div class="sg-profile-card">
-          <div class="sg-sidebar__avatar">SG</div>
-          <div class="sg-profile-card__info">
-            <div class="sg-profile-card__name">Sangar Studio</div>
-            <div class="sg-profile-card__role">Design Engineering OS</div>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <div class="sg-sidebar-overlay" id="sidebar-overlay" aria-hidden="true"></div>
-
-    <!-- Main Workspace -->
-    <div class="sg-main">
-      <header class="sg-topbar sg-topbar--fusion">
-        <div class="sg-topbar__left">
-          <button type="button" id="btn-sidebar-toggle" class="sg-sidebar-toggle" aria-label="Abrir menú de navegación" aria-expanded="false" aria-controls="sg-sidebar">
-            <i data-lucide="menu"></i>
-          </button>
-          <div class="sg-topbar__greeting-block">
-            <div class="sg-topbar__greeting" id="topbar-greeting">Sangar Studio</div>
-            <div class="sg-topbar__subtitle">Galería de Referencias &amp; Prompts UI · Design Engineering</div>
-          </div>
-        </div>
-
-        <button type="button" id="btn-cmd-palette" class="sg-global-search" data-open-cmd aria-label="Abrir búsqueda rápida y paleta de comandos">
-          <i data-lucide="search"></i>
-          <span class="sg-global-search__placeholder">Buscar componentes y prompts (spotlight, bento, aurora, tilt, dock…)</span>
-          <kbd class="sg-kbd">⌘K</kbd>
-        </button>
-
-        <div class="sg-topbar__actions">
-          <a href="index.html#generator" class="sg-btn sg-btn--primary sg-btn--sm">
-            <i data-lucide="clapperboard"></i>
-            <span class="sg-btn-label">Generador IA</span>
-          </a>
-
-          <button type="button" id="btn-notifications" class="sg-utility-btn" aria-label="Ver novedades y consejos del estudio" aria-expanded="false" aria-controls="notifications-popover">
-            <i data-lucide="bell"></i>
-            <span class="sg-utility-badge" id="notif-badge">2</span>
-          </button>
-
-          <button type="button" id="btn-theme-toggle" class="sg-theme-toggle" aria-label="Cambiar tema de color" aria-pressed="false">
-            <i data-lucide="sun" class="sg-icon-sun"></i>
-            <i data-lucide="moon" class="sg-icon-moon"></i>
-          </button>
-
-          <a href="index.html#favorites" class="sg-profile-pill" title="Ver prompts favoritos">
-            <span class="sg-profile-pill__avatar">SG</span>
-            <span class="sg-profile-pill__name">Studio OS</span>
-          </a>
-        </div>
-      </header>
-
-      <main class="sg-content" id="main-content" tabindex="-1">
-        <!-- Suite Selector: Sangar Studio Core vs. Sangar Motion Vault -->
-        <div class="sg-suite-selector" role="tablist" aria-label="Colecciones de componentes y animaciones">
-          <button type="button" role="tab" id="tabSwitchSangar" class="sg-suite-pill is-active" aria-selected="true" aria-controls="sectionSangar">
-            <i data-lucide="sparkles"></i>
-            <span>Sangar Studio Core</span>
-            <span class="badge-count" id="countBadgeSangar">15</span>
-          </button>
-          <button type="button" role="tab" id="tabSwitchMoxen" class="sg-suite-pill" aria-selected="false" aria-controls="sectionMoxen">
-            <i data-lucide="film"></i>
-            <span>Sangar Motion Vault</span>
-            <span class="badge-count" id="countBadgeMoxen">880</span>
-          </button>
-        </div>
-
+  <main class="page" id="main-content" tabindex="-1">
         <!-- Section 1: Sangar Studio Core Components -->
-        <section id="sectionSangar" role="tabpanel" aria-labelledby="tabSwitchSangar">
-          <div class="sg-greeting sg-greeting--compact">
-            <h1 class="sg-greeting__title">Galería de Referencias UI &amp; Prompts para Agentes</h1>
-            <p class="sg-greeting__desc">Colección curada de microinteracciones, componentes interactivos y prompts listos para agentes de código (Claude Code, Cursor, v0). Cada pieza corre en vivo, cuenta con código en HTML/CSS y React, y copia un prompt optimizado para tu asistente.</p>
-            <div class="sg-greeting__actions">
-              <a href="index.html#generator" class="sg-btn sg-btn--secondary">
-                <i data-lucide="clapperboard"></i> Volver al Generador Motion
-              </a>
-              <span class="sg-btn sg-btn--outline" id="compCountPill" style="cursor:default;">
-                <i data-lucide="layers"></i> 15 Componentes Curados
-              </span>
-            </div>
-          </div>
+        <section id="sectionSangar">
 
           <!-- Filter & Search Controls -->
           <div class="library-controls">
@@ -231,16 +71,7 @@
         </section>
 
         <!-- Section 2: Sangar Motion Vault (880 Animaciones Locales) -->
-        <section id="sectionMoxen" role="tabpanel" aria-labelledby="tabSwitchMoxen" style="display: none;">
-          <div class="sg-greeting sg-greeting--compact">
-            <h1 class="sg-greeting__title">Sangar Motion Vault</h1>
-            <p class="sg-greeting__desc">Bóveda privada de 880 microinteracciones, transiciones físicas y componentes cinéticos descargados en local. Pasa el cursor por encima para previsualizar la animación en vídeo o copia en un solo clic el prompt optimizado para tu asistente de código (Claude Code, Cursor, v0, ChatGPT).</p>
-            <div class="sg-greeting__actions">
-              <span class="sg-badge sg-badge--coral"><i data-lucide="shield-check"></i> 880 Animaciones en Bóveda Local</span>
-              <span class="sg-badge"><i data-lucide="code-2"></i> 864 Sin Dependencias (HTML/CSS/JS)</span>
-              <span class="sg-badge"><i data-lucide="cpu"></i> WebGL &amp; Canvas</span>
-            </div>
-          </div>
+        <section id="sectionMoxen" style="display: none;">
 
           <!-- Vault Search & Filters -->
           <div class="moxen-controls">
@@ -266,52 +97,20 @@
             </button>
           </div>
         </section>
-      </main>
+  </main>
 
-      <footer class="app-footer">
-        <div>
-          <strong>Sangar UI Studio</strong> — Warm Studio OS · Galería de Referencias &amp; Prompts UI para React, Tailwind CSS y HTML/JS.
-        </div>
-        <div>
-          <a href="index.html#generator" class="sg-fusion-card__link">
-            Ir al Generador de Motion Graphics <i data-lucide="arrow-up-right"></i>
-          </a>
-        </div>
-      </footer>
-    </div>
-  </div>
-
-  <!-- Notifications Popover -->
-  <div class="sg-popover-panel" id="notifications-popover" role="region" aria-label="Avisos del estudio">
-    <div class="sg-popover-panel__head">
-      <span class="sg-popover-panel__title">Novedades de Sangar OS</span>
-      <button type="button" id="btn-mark-notifs-read" class="btn-copy-mini">Marcar leídas</button>
-    </div>
-    <div class="sg-popover-panel__body">
-      <a href="index.html#heroframes" class="sg-notif-item" data-notif-id="notif-hero">
-        <span class="sg-notif-item__icon"><i data-lucide="gem"></i></span>
-        <span>
-          <strong style="display:block;font-size:13px;color:var(--sg-negro);">Flujo Image-to-Video</strong>
-          <span style="font-size:12px;color:var(--sg-gris-55);">Diseña primero tu Hero Frame en Midjourney v6.1 antes de animar en Runway o Kling.</span>
-        </span>
-      </a>
-      <a href="components.html" class="sg-notif-item" data-notif-id="notif-references">
-        <span class="sg-notif-item__icon"><i data-lucide="layers"></i></span>
-        <span>
-          <strong style="display:block;font-size:13px;color:var(--sg-negro);">Galería de Referencias &amp; Prompts UI</strong>
-          <span style="font-size:12px;color:var(--sg-gris-55);">15 componentes interactivos con prompts para agentes de código y soporte React + HTML.</span>
-        </span>
-      </a>
-    </div>
-  </div>
+  <footer class="foot">
+    <a href="cosmos.html">Volver al Cosmos</a>
+    <a href="https://sangar.studio">Sangar Studio</a>
+  </footer>
 
   <!-- Command Palette (<dialog> native modal) -->
   <dialog id="cmd-palette" class="sg-cmd-dialog" closedby="any" aria-labelledby="cmd-palette-title">
-    <h2 id="cmd-palette-title" class="visually-hidden">Paleta de Comandos de Sangar Components</h2>
+    <h2 id="cmd-palette-title" class="visually-hidden">Buscar en la biblioteca</h2>
     <div class="sg-cmd-head">
       <i data-lucide="search" aria-hidden="true"></i>
-      <input type="search" id="cmd-palette-input" class="sg-cmd-input" placeholder="Buscar componentes o ir a módulos de AI Studio…" autofocus aria-label="Buscar en Sangar Components">
-      <button type="button" id="cmd-palette-close" class="sg-btn sg-btn--ghost sg-btn--sm" aria-label="Cerrar paleta de comandos">
+      <input type="search" id="cmd-palette-input" class="sg-cmd-input" placeholder="Buscar en la biblioteca" autofocus aria-label="Buscar en Sangar Components">
+      <button type="button" id="cmd-palette-close" class="sg-btn sg-btn--ghost sg-btn--sm" aria-label="Cerrar">
         <i data-lucide="x"></i>
       </button>
     </div>
@@ -327,7 +126,6 @@
         <span><kbd class="sg-kbd">Enter</kbd> Seleccionar</span>
         <span><kbd class="sg-kbd">Esc</kbd> Cerrar</span>
       </div>
-      <span>Sangar Studio OS</span>
     </div>
   </dialog>
 
@@ -355,14 +153,11 @@
         <div class="sg-moxen-meta-row">
           <span class="sg-badge" id="moxenModalDeps"><i data-lucide="box"></i> Sin dependencias</span>
           <span class="sg-badge" id="moxenModalFiles"><i data-lucide="file-code"></i> 3 archivos</span>
-          <span class="sg-badge sg-badge--coral" style="margin-left: auto;">
-            <i data-lucide="shield-check"></i> Bóveda Local Offline
-          </span>
         </div>
 
         <div class="sg-moxen-prompt-box">
           <div class="sg-moxen-prompt-box-header">
-            <span style="font-size: 11px; font-weight: 700; color: var(--sg-coral); text-transform: uppercase;">Prompt para Agentes (Claude Code / Cursor / v0 / ChatGPT)</span>
+            <span class="field-group">Prompt para Agentes (Claude Code / Cursor / v0 / ChatGPT)</span>
             <button type="button" id="btnCopyMoxenModalPrompt" class="sg-btn sg-btn--primary sg-btn--xs">
               <i data-lucide="copy"></i> Copiar Prompt
             </button>

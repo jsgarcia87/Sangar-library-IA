@@ -129,7 +129,7 @@ const VIEW = {
     const mail = el('button', { type: 'button', class: 'link', onclick: async () => { mail.disabled = true; try { const { email } = await api('admin-correo', {}); toast(`Correo de prueba enviado a ${email}`); } catch (e) { toast(e.message); } mail.disabled = false; } }, 'Enviarme uno de prueba');
     const todo = [
       d.denuncias && [`${many(d.denuncias, 'denuncia', 'denuncias')} sin revisar.`, el('a', { href: '#denuncias' }, 'Revisar')],
-      !s.privacidad && ['A la política de privacidad le faltan tus datos. Rellena «titular» y «contacto» en config.php.', el('a', { href: 'privacidad.php' }, 'Verla')],
+      !s.privacidad && ['A la política de privacidad le faltan tus datos. Rellénalos en «Registro».', el('a', { href: link('registro') }, 'Rellenar')],
       d.olvidadas && [`${many(d.olvidadas, 'cuenta lleva', 'cuentas llevan')} más de una semana sin confirmar.`, el('a', { href: '#usuarios?estado=sin-confirmar' }, 'Revisar')],
       s.registro === 'abierto' && s.privacidad && ['Cualquiera puede crear una cuenta. Repasa que la política de privacidad diga lo que haces.', el('a', { href: 'privacidad.php' }, 'Verla')],
       s.codigoCorto && ['El código de invitación es corto o está vacío.', el('a', { href: '#registro' }, 'Cambiar')],
@@ -176,12 +176,15 @@ const VIEW = {
     const d = await api('admin-registro'), error = el('p', { class: 'form__error', role: 'alert', hidden: true }), save = el('button', { type: 'submit', class: 'solid' }, 'Guardar');
     const code = el('input', { name: 'codigo', type: 'text', value: d.codigo, maxLength: 100, autocomplete: 'off', spellcheck: false, autocapitalize: 'none' });
     const row = el('div', { class: 'code' }, el('label', {}, 'Código de invitación', code), el('button', { type: 'button', class: 'ghost', onclick: () => { code.value = fresh(); code.focus(); } }, 'Crear otro'));
-    const say = { invitacion: 'Solo quien tenga el código.', abierto: 'Cualquiera con un correo. Antes hay que rellenar «titular» y «contacto» en config.php, que salen en la política de privacidad.', cerrado: 'Nadie nuevo. Las cuentas que ya existen siguen entrando.' };
+    const owner = el('input', { name: 'titular', type: 'text', value: d.titular, maxLength: 120, autocomplete: 'off' }), mail = el('input', { name: 'contacto', type: 'text', inputMode: 'email', value: d.contacto, maxLength: 190, autocomplete: 'off', autocapitalize: 'none', spellcheck: false });
+    const legal = el('div', { class: 'who' }, el('label', {}, 'Quién responde de los datos', owner), el('label', {}, 'Correo de contacto', mail), el('small', {}, 'Salen en la ', el('a', { href: 'privacidad.php' }, 'política de privacidad'), '. Puede ser tu nombre o el de tu empresa.'));
+    const show = (mode) => { row.hidden = mode !== 'invitacion'; legal.hidden = mode !== 'abierto'; };
+    const say = { invitacion: 'Solo quien tenga el código.', abierto: 'Cualquiera con un correo, que tendrá que confirmar.', cerrado: 'Nadie nuevo. Las cuentas que ya existen siguen entrando.' };
     const form = el('form', { class: 'form settings', noValidate: true, onsubmit: async (e) => {
       e.preventDefault(); error.hidden = true; save.disabled = true;
-      try { await api('admin-registro', { modo: form.elements.modo.value, codigo: code.value.trim() }); toast('Registro guardado'); await draw(); } catch (x) { error.textContent = x.message; error.hidden = false; save.disabled = false; }
-    } }, el('fieldset', {}, el('legend', {}, 'Quién puede crear una cuenta'), Object.entries(MODE).map(([k, t]) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'modo', value: k, checked: d.modo === k, onchange: () => { row.hidden = k !== 'invitacion'; } }), el('span', {}, el('b', {}, t), el('small', {}, say[k]))))), row, error, el('div', {}, save));
-    row.hidden = d.modo !== 'invitacion';
+      try { await api('admin-registro', { modo: form.elements.modo.value, codigo: code.value.trim(), titular: owner.value.trim(), contacto: mail.value.trim() }); toast('Registro guardado'); await draw(); } catch (x) { error.textContent = x.message; error.hidden = false; save.disabled = false; }
+    } }, el('fieldset', {}, el('legend', {}, 'Quién puede crear una cuenta'), Object.entries(MODE).map(([k, t]) => el('label', { class: 'choice' }, el('input', { type: 'radio', name: 'modo', value: k, checked: d.modo === k, onchange: () => show(k) }), el('span', {}, el('b', {}, t), el('small', {}, say[k]))))), row, legal, error, el('div', {}, save));
+    show(d.modo);
     return [el('h1', {}, 'Registro'), form, el('p', { class: 'dim lead' }, 'Cambiar el código no afecta a quien ya tiene cuenta.')];
   },
 

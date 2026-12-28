@@ -182,16 +182,18 @@ return [
     'admin-registro' => function () {
         $yo = exigir_admin();
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
-            $modo = texto('modo', 20); $codigo = texto('codigo', 100);
+            $modo = texto('modo', 20); $codigo = texto('codigo', 100); $titular = texto('titular', 120); $contacto = texto('contacto', 190);
             if (!in_array($modo, ['invitacion', 'abierto', 'cerrado'], true)) throw new Fallo(422, 'datos', 'Elige cómo se entra.');
-            if ($modo === 'abierto' && !privacidad_lista()) throw new Fallo(422, 'privacidad', 'Antes completa la política de privacidad: rellena «titular» y «contacto» en api/config.php.');
+            if ($contacto !== '' && !filter_var($contacto, FILTER_VALIDATE_EMAIL)) throw new Fallo(422, 'contacto', 'Ese correo de contacto no parece válido.');
+            // Sin responsable no se abre a cualquiera: lo pide la política de privacidad.
+            if ($modo === 'abierto' && ($titular === '' || $contacto === '')) throw new Fallo(422, 'privacidad', 'Pon quién responde de los datos y un correo de contacto: salen en la política de privacidad.');
             if ($modo === 'invitacion' && mb_strlen($codigo) < 8) throw new Fallo(422, 'invitacion', 'El código necesita al menos 8 caracteres.');
             $antes = [modo_registro(), ajuste_vivo('codigo_invitacion')];
-            foreach (['registro' => $modo] + ($modo === 'invitacion' ? ['codigo_invitacion' => $codigo] : []) as $k => $v) q('INSERT INTO cosmos_ajustes (clave, valor) VALUES (?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)', [$k, $v]);
+            foreach (['registro' => $modo] + ($modo === 'abierto' ? ['titular' => $titular, 'contacto' => $contacto] : []) + ($modo === 'invitacion' ? ['codigo_invitacion' => $codigo] : []) as $k => $v) q('INSERT INTO cosmos_ajustes (clave, valor) VALUES (?, ?) ON DUPLICATE KEY UPDATE valor = VALUES(valor)', [$k, $v]);
             if ($antes[0] !== $modo) anotar('admin-registro', null, $yo['id'], $modo);
             elseif ($modo === 'invitacion' && $antes[1] !== $codigo) anotar('admin-codigo', null, $yo['id']);
         }
-        return ['modo' => modo_registro(), 'codigo' => ajuste_vivo('codigo_invitacion')];
+        return ['modo' => modo_registro(), 'codigo' => ajuste_vivo('codigo_invitacion'), 'titular' => ajuste_vivo('titular'), 'contacto' => ajuste_vivo('contacto')];
     },
 
     'admin-actividad' => function () {

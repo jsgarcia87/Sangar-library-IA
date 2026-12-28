@@ -17,7 +17,8 @@ FILES = ['admin.css', 'cosmos.css', 'api/.htaccess', 'api/index.php', 'api/lib.p
          *(f'public/assets/fonts/{n}.ttf' for n in ('StingerFit-Light', 'Raleway-Regular', 'Raleway-SemiBold', 'Raleway-Bold')),
          *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'cosmos').glob('*.js')))]
 
-LIBRARY = ['app.js', 'components.html', 'components.css', 'components.js', 'shell.js', 'styles.css', 'public/assets/app.css',
+LIBRARY = ['app.js', 'biblioteca.css', 'components.html', 'components.css', 'components.js', 'shell.js', 'styles.css', 'public/assets/app.css',
+           *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'public/assets/islas').glob('*.webp'))),
            *(str(p.relative_to(ROOT)) for p in sorted((ROOT / 'docs').glob('*.md')))]
 PESADAS = ['data', 'public/assets/vault', 'public/assets/cosmos']
 LIBRARY_NOTE = """
@@ -41,8 +42,8 @@ README = """Sangar Cosmos: instalación
 1. Crea el subdominio {host} en tu hosting, con su certificado (https).
 2. Crea una base de datos MySQL nueva, con su propio usuario, e importa api/schema.sql en phpMyAdmin.
 3. Copia api/config.example.php como api/config.php y rellena: base de datos, correo que firma, tu correo
-   en «admins», un código de invitación de 8 caracteres o más y tus datos para la política de privacidad
-   («titular» y «contacto» como mínimo).
+   en «admins» y tus datos para la política de privacidad («titular» y «contacto» como mínimo). Puede
+   registrarse cualquiera; si prefieres un código o cerrarlo, se cambia en el panel, en «Registro».
 4. Sube todo el contenido de esta carpeta a la carpeta del subdominio. Ojo con api/.htaccess: empieza por punto
    y algunos programas de FTP lo esconden.
 5. Abre {url}, crea tu isla y confirma el correo.
@@ -101,11 +102,12 @@ def main():
     patch('api/index.php', [('"/cosmos.html\\n', '"/\\n', 1)])
     patch('api/config.example.php', [("'https://ejemplo.com/cosmos'", f"'{url}'", 1)])
     if a.biblioteca:
-        # index.html ya es el Cosmos, así que la biblioteca pasa a biblioteca.html. Sin iconos de unpkg.com: shell.js trae los suyos.
-        cdn = '<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js" async onload="window.SangarShell && window.SangarShell.renderIcons()"></script>'
-        (out / 'biblioteca.html').write_text(swap((ROOT / 'index.html').read_text(), [('href="cosmos.html"', 'href="./"', 1), (cdn, '', 1)], 'index.html'))
-        shutil.copyfile(ROOT / 'components.html', out / 'components.html')
-        patch('components.html', [('href="index.html#', 'href="biblioteca.html#', (ROOT / 'components.html').read_text().count('index.html')), ('href="cosmos.html"', 'href="./"', 1), (cdn, '', 1)])
+        # index.html ya es el Cosmos, así que la biblioteca pasa a biblioteca.html.
+        for src, dst, minimo in (('index.html', 'biblioteca.html', 4), ('components.html', 'components.html', 4)):
+            t = (ROOT / src).read_text()
+            if t.count('href="cosmos.html') < minimo:
+                raise SystemExit(f'{src}: faltan enlaces al Cosmos. Revisa el script.')
+            (out / dst).write_text(t.replace('href="cosmos.html', 'href="./').replace('href="index.html#', 'href="biblioteca.html#'))
         patch('app.js', [("window.location.href = 'cosmos.html'", "window.location.href = './'", 1)])
         patch('cosmos/data.js', [("['index.html#", "['biblioteca.html#", 7)])
         patch('cosmos/main.js', [("href: 'index.html'", "href: 'biblioteca.html'", 1)])

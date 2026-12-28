@@ -1,10 +1,10 @@
 <?php
-/** Cosmos: política de privacidad. Los datos de quien responde salen de api/config.php. */
+/** Cosmos: política de privacidad. Los datos de quien responde salen de api/config.php; titular y contacto, también del panel. */
 require __DIR__ . '/api/lib.php';
 header('Content-Type: text/html; charset=utf-8'); header('X-Content-Type-Options: nosniff');
 header("Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
 
-function dato($k) { try { return trim((string) ajuste($k)); } catch (Throwable $e) { return ''; } }
+function dato($k) { try { return trim(in_array($k, ['titular', 'contacto'], true) ? ajuste_vivo($k) : (string) ajuste($k)); } catch (Throwable $e) { return ''; } }
 function h($t) { return htmlspecialchars($t, ENT_QUOTES, 'UTF-8'); }
 $lista = false; try { $lista = privacidad_lista(); } catch (Throwable $e) { /* sin config.php */ }
 $titular = dato('titular'); $contacto = $lista ? dato('contacto') : ''; $extra = array_filter([dato('nif') === '' ? '' : 'NIF ' . dato('nif'), dato('domicilio')]);
@@ -26,7 +26,7 @@ $correo = $contacto === '' ? '<strong>[falta el correo de contacto]</strong>' : 
   <header class="top"><a class="mark" href="cosmos.html" title="Volver al Cosmos"><img src="public/assets/logos/sangar-s-blanco.svg" alt="Volver al Cosmos" width="30" height="30"></a></header>
   <main class="view prose">
     <h1>Política de privacidad</h1>
-    <?php if (!$lista) echo '<p class="bad" role="alert">Borrador: faltan «titular» y «contacto» en api/config.php.</p>'; ?>
+    <?php if (!$lista) echo '<p class="bad" role="alert">Borrador: faltan quién responde de los datos y su correo. Se ponen en el panel, en «Registro».</p>'; ?>
     <p class="dim">Última actualización: 24 de diciembre de 2026</p>
     <p>Sangar Cosmos es un servicio gratuito para guardar enlaces, notas e imágenes en una isla propia. Aquí explicamos qué datos usamos, para qué y cómo puedes borrarlos. No los vendemos, no ponemos publicidad y no usamos herramientas de seguimiento.</p>
 
